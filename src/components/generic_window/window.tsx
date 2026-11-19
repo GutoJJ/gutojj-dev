@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Plus, LayoutGrid, Menu, X, Square } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n';
 import './window.css';
 
 interface GnomeWindowProps {
@@ -25,6 +26,7 @@ function Window({
     allowFullscreen = false,
     onMaximizeChange,
 }: GnomeWindowProps) {
+    const { t } = useI18n();
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [mounted, setMounted] = useState(false);
     const [dragging, setDragging] = useState(false);
@@ -132,7 +134,7 @@ function Window({
             >
                 <div className="gwin-titlebar-side">
                     {showExtraControls && (
-                        <button type="button" className="gwin-btn gwin-btn-icon" aria-label="Nova aba">
+                        <button type="button" className="gwin-btn gwin-btn-icon" aria-label={t.window.newTab}>
                             <Plus size={15} strokeWidth={2.4} />
                         </button>
                     )}
@@ -146,10 +148,10 @@ function Window({
                 <div className="gwin-titlebar-side gwin-titlebar-side--right">
                     {showExtraControls && (
                         <>
-                            <button type="button" className="gwin-btn gwin-btn-icon" aria-label="Visão geral">
+                            <button type="button" className="gwin-btn gwin-btn-icon" aria-label={t.window.overview}>
                                 <LayoutGrid size={15} strokeWidth={2.4} />
                             </button>
-                            <button type="button" className="gwin-btn gwin-btn-icon" aria-label="Menu">
+                            <button type="button" className="gwin-btn gwin-btn-icon" aria-label={t.window.menu}>
                                 <Menu size={15} strokeWidth={2.4} />
                             </button>
                         </>
@@ -158,13 +160,13 @@ function Window({
                         <button
                             type="button"
                             className="gwin-btn gwin-btn-icon"
-                            aria-label={isMaximized ? "Restaurar" : "Tela Cheia"}
+                            aria-label={isMaximized ? t.window.restore : t.window.fullscreen}
                             onClick={toggleMaximize}
                         >
                             <Square size={13} strokeWidth={2.2} />
                         </button>
                     )}
-                    <button type="button" className="gwin-btn gwin-btn-close" aria-label="Fechar" onClick={onClose}>
+                    <button type="button" className="gwin-btn gwin-btn-close" aria-label={t.window.close} onClick={onClose}>
                         <X size={13} strokeWidth={2.6} />
                     </button>
                 </div>

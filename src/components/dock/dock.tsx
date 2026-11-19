@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useI18n } from '../../i18n/useI18n';
 import './dock.css';
 
 import braveIcon from '../../assets/dock/brave.svg';
@@ -41,6 +42,7 @@ function Dock({
   isNautilusOpen,
   isMaximized = false,
 }: DockProps) {
+  const { t } = useI18n();
   const [isHoverRevealed, setIsHoverRevealed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const hideTimeoutRef = useRef<number | null>(null);
@@ -90,10 +92,10 @@ function Dock({
           type="button"
           className={`mobile-dock-btn ${isMobileOpen ? 'active' : ''}`}
           onClick={() => setIsMobileOpen((prev) => !prev)}
-          aria-label="Alternar Dock de Aplicativos"
+          aria-label={t.dock.toggle}
         >
           <img src={appGrid} alt="" width={14} height={14} style={{ filter: 'brightness(0) invert(1)' }} />
-          <span>{isMobileOpen ? 'Fechar' : 'Aplicativos'}</span>
+          <span>{isMobileOpen ? t.dock.close : t.dock.apps}</span>
         </button>
       )}
 
@@ -121,7 +123,7 @@ function Dock({
 
           {/* Brave */}
           <div className="dock-app">
-            <button type="button" onClick={() => { onOpenBrave?.(); closeMobile(); }} className="dock-button" aria-label="Abrir Brave">
+            <button type="button" onClick={() => { onOpenBrave?.(); closeMobile(); }} className="dock-button" aria-label={t.dock.open('Brave')}>
               <img src={braveIcon} alt="Brave" width={appSize} height={appSize} />
             </button>
             {isBraveOpen && <span className="dock-indicator" />}
@@ -129,7 +131,7 @@ function Dock({
 
           {/* Discord */}
           <div className="dock-app">
-            <button type="button" onClick={() => { onOpenDiscord?.(); closeMobile(); }} className="dock-button" aria-label="Abrir Discord">
+            <button type="button" onClick={() => { onOpenDiscord?.(); closeMobile(); }} className="dock-button" aria-label={t.dock.open('Discord')}>
               <img src={discordIcon} alt="Discord" width={appSize} height={appSize} />
             </button>
             {isDiscordOpen && <span className="dock-indicator" />}
@@ -146,7 +148,7 @@ function Dock({
 
           {/* Cortex */}
           <div className="dock-app">
-            <button type="button" onClick={() => { onOpenCortex?.(); closeMobile(); }} className="dock-button" aria-label="Abrir Cortex">
+            <button type="button" onClick={() => { onOpenCortex?.(); closeMobile(); }} className="dock-button" aria-label={t.dock.open('Cortex')}>
               <img src={antigIcon} alt="Cortex" width={appSize} height={appSize} style={{ borderRadius: '20px' }} />
             </button>
             {isCortexOpen && <span className="dock-indicator" />}
@@ -157,15 +159,15 @@ function Dock({
 
           {/* Nautilus (Files) */}
           <div className="dock-app">
-            <button type="button" onClick={() => { onOpenNautilus?.(); closeMobile(); }} className="dock-button" aria-label="Abrir Arquivos">
-              <img src={nautilusIcon} alt="Arquivos" width={appSize} height={appSize} />
+            <button type="button" onClick={() => { onOpenNautilus?.(); closeMobile(); }} className="dock-button" aria-label={t.dock.open(t.dock.files)}>
+              <img src={nautilusIcon} alt={t.dock.files} width={appSize} height={appSize} />
             </button>
             {isNautilusOpen && <span className="dock-indicator" />}
           </div>
 
           {/* Terminal */}
           <div className="dock-app">
-            <button type="button" onClick={() => { onOpenTerminal?.(); closeMobile(); }} className="dock-button" aria-label="Abrir Terminal">
+            <button type="button" onClick={() => { onOpenTerminal?.(); closeMobile(); }} className="dock-button" aria-label={t.dock.open('Terminal')}>
               <img src={terminalIcon} alt="Terminal" width={appSize} height={appSize} />
             </button>
             {isTerminalOpen && <span className="dock-indicator" />}
@@ -175,8 +177,8 @@ function Dock({
         <div className="dock-line" />
 
         <div className="dock-apps">
-          <img src={trashIcon} alt="Lixeira" width={appSize} height={appSize} />
-          <img src={appGrid} alt="Grade de Aplicativos" width={appSize} height={appSize} style={{ filter: 'brightness(0) invert(1)' }} />
+          <img src={trashIcon} alt={t.dock.trash} width={appSize} height={appSize} />
+          <img src={appGrid} alt={t.dock.appGrid} width={appSize} height={appSize} style={{ filter: 'brightness(0) invert(1)' }} />
         </div>
       </div>
     </>

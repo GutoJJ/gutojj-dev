@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { NeatGradient, type NeatConfig } from '@firecms/neat';
 import App from './App.tsx';
+import { I18nProvider } from './i18n/I18nProvider.tsx';
 import './main.css';
 
 declare global {
@@ -156,8 +157,8 @@ export const triggerDesktopExit = () => {
 window.triggerDesktopExit = triggerDesktopExit;
 
 createRoot(document.getElementById('root')!).render(
-  <>
+  <I18nProvider>
     <GlobalGradient />
     <App />
-  </>
+  </I18nProvider>
 );

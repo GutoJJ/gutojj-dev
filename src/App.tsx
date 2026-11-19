@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import Teste from './components/workstation';
 import './app.css';
 import { Eye } from 'lucide-react';
+import { useI18n } from './i18n/useI18n';
 
 const PASSWORD_LENGTH = 11;
 
 function App() {
+  const { t } = useI18n();
   const [time, setTime] = useState<string>('');
   const [date, setDate] = useState<string>('');
   const [screen, setScreen] = useState<'clock' | 'user'>('clock');
@@ -20,26 +22,22 @@ function App() {
     // Detecta se o dispositivo tem suporte a toque
     const hasTouch = typeof window !== 'undefined' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
     setIsTouchDevice(Boolean(hasTouch));
+  }, []);
 
+  useEffect(() => {
     const updateTime = () => {
       const now = new Date();
       const hours = String(now.getHours()).padStart(2, '0');
       const minutes = String(now.getMinutes()).padStart(2, '0');
       setTime(`${hours}:${minutes}`);
-
-      const days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-      const months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-      const dayName = days[now.getDay()];
-      const dayNum = String(now.getDate()).padStart(2, '0');
-      const monthName = months[now.getMonth()];
-      setDate(`${dayName}, ${dayNum} de ${monthName}`);
+      setDate(t.dates.long(now.getDay(), now.getDate(), now.getMonth()));
     };
 
     updateTime();
     const interval = setInterval(updateTime, 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [t]);
 
   const startTyping = () => {
     if (isUnlocked || isTransitioning || isTyping) return;
@@ -237,10 +235,10 @@ function App() {
             type="button"
             className="fake-input"
             onClick={startTyping}
-            aria-label="Digite a senha"
+            aria-label={t.lock.enterPassword}
           >
             {typedBalls === 0 ? (
-              <span className="password-placeholder">Senha</span>
+              <span className="password-placeholder">{t.lock.password}</span>
             ) : (
               Array.from({ length: PASSWORD_LENGTH }).map((_, index) => (
                 <span

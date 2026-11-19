@@ -14,6 +14,8 @@ import {
     ArrowRight
 } from "lucide-react";
 import GnomeWindow from '../generic_window/window';
+import { useI18n } from '../../i18n/useI18n';
+import type { Dictionary } from '../../i18n/pt';
 import './cortex.css';
 
 interface Attachment {
@@ -117,6 +119,7 @@ function renderInlineMarkdown(source: string): ReactNode[] {
 }
 
 function MarkdownCodeBlock({ code, language }: { code: string; language?: string }) {
+    const { t } = useI18n();
     const [copied, setCopied] = useState(false);
 
     const copy = async () => {
@@ -140,7 +143,7 @@ function MarkdownCodeBlock({ code, language }: { code: string; language?: string
                 <button
                     type="button"
                     className={`chat-copy-code-btn ${copied ? "copied" : ""}`}
-                    aria-label="Copiar código"
+                    aria-label={t.cortex.copyCode}
                     onClick={copy}
                 >
                     <span className="chat-copy-inline">
@@ -155,7 +158,7 @@ function MarkdownCodeBlock({ code, language }: { code: string; language?: string
                             </svg>
                         )}
                     </span>
-                    <span>{copied ? "Copiado" : "Copiar"}</span>
+                    <span>{copied ? t.cortex.copied : t.cortex.copy}</span>
                 </button>
             </div>
             <pre>
@@ -365,36 +368,14 @@ const copyTextToClipboard = async (text: string) => {
 const fmtSize = (b: number): string =>
     b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
 
-const SUGGESTIONS = [
-    {
-        icon: Sparkles,
-        title: "O que você faz?",
-        desc: "Conheça os recursos do assistente",
-        prompt: "Explique o que você faz e quais são suas principais funcionalidades.",
-    },
-    {
-        icon: Code2,
-        title: "Exemplo em TypeScript",
-        desc: "Gere um snippet com integração à API",
-        prompt: "Me mostre um exemplo de endpoint em TypeScript.",
-    },
-    {
-        icon: Zap,
-        title: "Resposta em tempo real",
-        desc: "Veja como a resposta chega em blocos enquanto é gerada",
-        prompt: "Como funciona a resposta em tempo real e o streaming de tokens?",
-    },
-    {
-        icon: FileText,
-        title: "Leitura de Arquivos",
-        desc: "Anexe documentos .md ou .pdf para análise",
-        prompt: "Como posso anexar arquivos Markdown (.md) e PDF para você analisar?",
-    },
-];
+// Icons for the suggestion cards, in the same order as `t.cortex.suggestions`.
+const SUGGESTION_ICONS = [Sparkles, Code2, Zap, FileText];
 
-async function callAPI(payload: ChatPayload): Promise<string> {
+async function callAPI(payload: ChatPayload, t: Dictionary): Promise<string> {
+    const errors = t.cortex.errors;
+
     if (!API.endpoint) {
-        throw new Error("Endpoint não configurado.");
+        throw new Error(errors.noEndpoint);
     }
 
     let res: Response;
@@ -406,7 +387,7 @@ async function callAPI(payload: ChatPayload): Promise<string> {
             body: JSON.stringify(payload),
         });
     } catch (error) {
-        const message = error instanceof Error ? error.message : "Falha ao conectar com o servidor.";
+        const message = error instanceof Error ? error.message : errors.connect;
         throw new Error(message);
     }
 
@@ -417,7 +398,7 @@ async function callAPI(payload: ChatPayload): Promise<string> {
         try {
             data = JSON.parse(rawText);
         } catch {
-            throw new Error("Resposta do servidor em formato inválido.");
+            throw new Error(errors.invalidResponse);
         }
     }
 
@@ -426,20 +407,21 @@ async function callAPI(payload: ChatPayload): Promise<string> {
         const friendlyMessage =
             normalized ===
             "[GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite:generateContent: [503 Service Unavailable] This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
-                ? "O modelo está em alta demanda, tente novamente mais tarde."
-                : normalized || "Erro ao processar a resposta do servidor.";
+                ? errors.overloaded
+                : normalized || errors.generic;
 
         throw new Error(friendlyMessage);
     }
 
     if (typeof data === "string") {
-        return data || "Sem resposta.";
+        return data || errors.noReply;
     }
 
-    return data.reply ?? data.message ?? "Sem resposta.";
+    return data.reply ?? data.message ?? errors.noReply;
 }
 
 function ChatWidget({ className = "" }: { className?: string }) {
+    const { t } = useI18n();
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [input, setInput] = useState("");
     const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -566,10 +548,10 @@ function ChatWidget({ className = "" }: { className?: string }) {
 
         let full = "";
         try {
-            full = await callAPI(payload)
+            full = await callAPI(payload, t)
         } catch (err) {
-            const message = err instanceof Error ? err.message : "Erro inesperado.";
-            full = `⚠️ Erro de conexão: ${message}`;
+            const message = err instanceof Error ? err.message : t.cortex.errors.unexpected;
+            full = t.cortex.errors.connection(message);
         }
 
         setTyping(false);
@@ -596,10 +578,10 @@ function ChatWidget({ className = "" }: { className?: string }) {
                             type="button"
                             className="chat-clear-floating-btn"
                             onClick={clear}
-                            title="Limpar histórico"
+                            title={t.cortex.clearTitle}
                         >
                             <Trash2 size={13} />
-                            <span>Limpar chat</span>
+                            <span>{t.cortex.clear}</span>
                         </button>
                     </div>
                 )}
@@ -610,7 +592,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                             <div className="chat-empty-logo">
                                 <Sparkles size={32} className="chat-empty-sparkle" />
                             </div>
-                            <h2>Como posso ajudar?</h2>
+                            <h2>{t.cortex.howCanIHelp}</h2>
                             <div className="chat-model-pill">
                                 <Zap size={12} className="chat-zap-blue" />
                                 <span>Gemini Flash Lite</span>
@@ -618,11 +600,11 @@ function ChatWidget({ className = "" }: { className?: string }) {
                         </div>
 
                         <div className="chat-suggestions-grid">
-                            {SUGGESTIONS.map((item) => {
-                                const Icon = item.icon;
+                            {t.cortex.suggestions.map((item, index) => {
+                                const Icon = SUGGESTION_ICONS[index];
                                 return (
                                     <button
-                                        key={item.title}
+                                        key={index}
                                         type="button"
                                         className="chat-suggestion-card"
                                         onClick={() => {
@@ -694,7 +676,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                             <div className="chat-bubble typing-bubble">
                                 <div className="chat-typing-content">
                                     <Brain className="chat-thinking-icon" size={14} />
-                                    <span className="chat-typing-label">Gemini está processando</span>
+                                    <span className="chat-typing-label">{t.cortex.thinking}</span>
                                     <div className="chat-dots">
                                         <span />
                                         <span />
@@ -731,7 +713,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                                 onClick={() =>
                                     setAttachments((current) => current.filter((item) => item.id !== a.id))
                                 }
-                                title="Remover anexo"
+                                title={t.cortex.removeAttachment}
                             >
                                 <X size={13} />
                             </button>
@@ -746,7 +728,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                         type="button"
                         className="chat-icon-btn attach-btn"
                         onClick={() => fileRef.current?.click()}
-                        title="Anexar arquivo (.md, .pdf)"
+                        title={t.cortex.attachFile}
                     >
                         <Paperclip size={18} />
                         {attachments.length > 0 && (
@@ -765,7 +747,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                         ref={textareaRef}
                         rows={1}
                         value={input}
-                        placeholder="Pergunte algo ao Cortex (Gemini Flash Lite)..."
+                        placeholder={t.cortex.placeholder}
                         onChange={(e) => {
                             setInput(e.target.value);
                             autoGrow();
@@ -782,7 +764,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                         className="chat-send-btn"
                         onClick={() => send()}
                         disabled={sending || (!input.trim() && !attachments.length)}
-                        title="Enviar mensagem"
+                        title={t.cortex.send}
                     >
                         {sending ? <span className="chat-spinner" /> : <Send size={16} />}
                     </button>
@@ -790,9 +772,9 @@ function ChatWidget({ className = "" }: { className?: string }) {
                 <div className="chat-composer-footer-hint">
                     <span>Gemini Flash Lite</span>
                     <span className="dot-sep">•</span>
-                    <span>Enter para enviar</span>
+                    <span>{t.cortex.hintEnter}</span>
                     <span className="dot-sep">•</span>
-                    <span>Shift + Enter para nova linha</span>
+                    <span>{t.cortex.hintShiftEnter}</span>
                 </div>
             </footer>
         </div>

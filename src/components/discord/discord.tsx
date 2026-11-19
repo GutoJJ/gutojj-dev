@@ -1,27 +1,10 @@
 import { Pencil, ChevronRight, UserRound, Plus, Star, Shield, Sparkle, Gem, Leaf } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import GnomeWindow from '../generic_window/window';
+import { useI18n } from '../../i18n/useI18n';
 import './discord.css'
 
 import dpfp from '../../assets/dpfp.jpg'
-
-
-const CALM_PHRASES = [
-    'Cada toque é um passo, mesmo que pequeno.',
-    'Progresso não precisa ser barulhento para ser real.',
-    'Cuide do que é seu, no seu próprio ritmo.',
-    'Nem toda jornada precisa de pressa.',
-    'O silêncio também é uma forma de avançar.',
-    'Um passo simples ainda é um passo à frente.',
-    'Respire fundo: o tempo certo é o seu.',
-    'Sem pressa, apenas com constância.',
-    'O essencial se constrói aos poucos.',
-    'Respeite o tempo do seu próprio processo.',
-    'Calma também é direção.',
-    'Mãos em movimento, mente em paz.',
-    'Tudo o que é sincero leva tempo.',
-    'Apenas continue, no seu próprio tom.',
-];
 
 const BADGES = [Star, Shield, Sparkle, Gem, Leaf];
 
@@ -41,6 +24,8 @@ function ProfileShowcaseCard({
     collectionIcons = [],
     extraCollectionCount = 0,
 }: ProfileShowcaseCardProps) {
+    const { t } = useI18n();
+    const phrases = t.discord.phrases;
     const [phraseIndex, setPhraseIndex] = useState(0);
     const [visible, setVisible] = useState(true);
 
@@ -48,17 +33,17 @@ function ProfileShowcaseCard({
         const interval = setInterval(() => {
             setVisible(false);
             setTimeout(() => {
-                setPhraseIndex((i) => (i + 1) % CALM_PHRASES.length);
+                setPhraseIndex((i) => (i + 1) % phrases.length);
                 setVisible(true);
             }, 500);
         }, 4500);
         return () => clearInterval(interval);
-    }, []);
+    }, [phrases.length]);
 
     const nextPhrase = () => {
         setVisible(false);
         setTimeout(() => {
-            setPhraseIndex((i) => (i + 1) % CALM_PHRASES.length);
+            setPhraseIndex((i) => (i + 1) % phrases.length);
             setVisible(true);
         }, 500);
     };
@@ -78,10 +63,10 @@ function ProfileShowcaseCard({
                     <span className="psc-status-dot" />
                 </div>
 
-                <button type="button" className="psc-bubble" onClick={nextPhrase} aria-label="Próxima frase">
+                <button type="button" className="psc-bubble" onClick={nextPhrase} aria-label={t.discord.nextPhrase}>
                     <span className="psc-bubble-icon"><Plus size={13} strokeWidth={2.6} /></span>
                     <span className={`psc-bubble-text ${visible ? 'psc-bubble-text--visible' : ''}`}>
-                        {CALM_PHRASES[phraseIndex]}
+                        {phrases[phraseIndex]}
                     </span>
                 </button>
             </div>
@@ -98,7 +83,7 @@ function ProfileShowcaseCard({
                 </div>
 
                 <div className="psc-panel">
-                    <p className="psc-panel-title">Coleção</p>
+                    <p className="psc-panel-title">{t.discord.collection}</p>
                     <div className="psc-collection-row">
                         {collectionIcons.length > 0
                             ? collectionIcons.map((src, i) => (
@@ -112,19 +97,19 @@ function ProfileShowcaseCard({
                 <div className="psc-list">
                     <button type="button" className="psc-list-item">
                         <span className="psc-list-icon"><Pencil size={15} strokeWidth={2} /></span>
-                        <span className="psc-list-label">Editar perfil</span>
+                        <span className="psc-list-label">{t.discord.editProfile}</span>
                         {/* <span className="psc-badge-new">NOVO</span> */}
                     </button>
 
                     <button type="button" className="psc-list-item">
                         <span className="psc-status-dot psc-status-dot--inline" />
-                        <span className="psc-list-label">Disponível</span>
+                        <span className="psc-list-label">{t.discord.available}</span>
                         <ChevronRight size={16} className="psc-chevron" />
                     </button>
 
                     <button type="button" className="psc-list-item">
                         <span className="psc-list-icon"><UserRound size={15} strokeWidth={2} /></span>
-                        <span className="psc-list-label">Mudar de conta</span>
+                        <span className="psc-list-label">{t.discord.switchAccount}</span>
                         <ChevronRight size={16} className="psc-chevron" />
                     </button>
                 </div>

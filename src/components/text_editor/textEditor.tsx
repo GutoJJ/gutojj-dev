@@ -21,9 +21,12 @@ import {
     notifyFsChange,
     saveFileSystem,
     subscribeFsChanges,
+    displayName,
+    canonicalizePath,
     type DirNode,
     type FsNode,
 } from '../../fileSystemStore';
+import { useI18n } from '../../i18n/useI18n';
 import './textEditor.css';
 
 // ── File-picker dialog ────────────────────────────────────────────────────
@@ -35,12 +38,14 @@ interface FilePickerProps {
     onCancel: () => void;
 }
 
-function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCancel }: FilePickerProps) {
+function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps) {
+    const { t, lang, locale } = useI18n();
+    const te = t.editor;
     const [currentPath, setCurrentPath] = useState<string[]>(['home', USER]);
     const [navHistory, setNavHistory]   = useState<string[][]>([['home', USER]]);
     const [histIdx, setHistIdx]         = useState(0);
     const [selected, setSelected]       = useState<string | null>(null);
-    const [saveName, setSaveName]       = useState(defaultName);
+    const [saveName, setSaveName]       = useState(defaultName ?? te.untitledFile);
     const [, forceUpdate] = useState(0);
 
     // ── FS subscription ──────────────────────────────────────────────────
@@ -63,6 +68,8 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
         }
     };
 
+    // Entry names are the keys stored in the file system; `shownName` is what the user sees.
+    const shownName = (name: string) => displayName(currentPath, name, lang);
     const node = getNodeAtPath(currentPath);
     type Entry = { name: string; node: FsNode };
     const entries: Entry[] = node?.type === 'dir'
@@ -70,12 +77,12 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
             .map(([name, n]) => ({ name, node: n }))
             .sort((a, b) => {
                 if (a.node.type !== b.node.type) return a.node.type === 'dir' ? -1 : 1;
-                return a.name.localeCompare(b.name, 'pt-BR');
+                return shownName(a.name).localeCompare(shownName(b.name), locale);
             })
         : [];
 
     const crumbs = currentPath.map((seg, i) => ({
-        label: seg === USER && i === 1 ? 'Início' : seg,
+        label: seg === USER && i === 1 ? te.home : displayName(currentPath.slice(0, i), seg, lang),
         path: currentPath.slice(0, i + 1),
     }));
 
@@ -84,7 +91,7 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
             if (!selected) return;
             const sel = entries.find(e => e.name === selected);
             if (!sel || sel.node.type !== 'file') return;
-            onConfirm([...currentPath, selected], selected);
+            onConfirm([...currentPath, selected], shownName(selected));
         } else {
             const name = saveName.trim();
             if (!name) return;
@@ -97,7 +104,7 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
             navigate([...currentPath, e.name]);
         } else {
             setSelected(e.name);
-            if (mode === 'save') setSaveName(e.name);
+            if (mode === 'save') setSaveName(shownName(e.name));
         }
     };
 
@@ -107,7 +114,7 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
                 {/* Header */}
                 <div className="fpicker-header">
                     <span className="fpicker-title">
-                        {mode === 'open' ? 'Abrir arquivo' : 'Salvar como'}
+                        {mode === 'open' ? te.pickerOpen : te.pickerSave}
                     </span>
                     <button type="button" className="fpicker-close" onClick={onCancel}><X size={13} /></button>
                 </div>
@@ -134,7 +141,7 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
                 {/* File list */}
                 <div className="fpicker-list">
                     {entries.length === 0 && (
-                        <div className="fpicker-empty">Pasta vazia</div>
+                        <div className="fpicker-empty">{te.emptyFolder}</div>
                     )}
                     {entries.map(e => (
                         <button key={e.name} type="button"
@@ -142,12 +149,12 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
                             onClick={() => handleEntryClick(e)}
                             onDoubleClick={() => {
                                 if (e.node.type === 'dir') navigate([...currentPath, e.name]);
-                                else if (mode === 'open') onConfirm([...currentPath, e.name], e.name);
+                                else if (mode === 'open') onConfirm([...currentPath, e.name], shownName(e.name));
                             }}>
                             {e.node.type === 'dir'
                                 ? <Folder size={17} className="fpicker-icon fpicker-icon--dir" />
                                 : <File size={17} className="fpicker-icon fpicker-icon--file" />}
-                            <span className="fpicker-entry-name">{e.name}</span>
+                            <span className="fpicker-entry-name">{shownName(e.name)}</span>
                         </button>
                     ))}
                 </div>
@@ -159,19 +166,19 @@ function FilePicker({ mode, defaultName = 'Novo documento.txt', onConfirm, onCan
                             className="fpicker-name-input"
                             value={saveName}
                             onChange={e => setSaveName(e.target.value)}
-                            placeholder="Nome do arquivo…"
+                            placeholder={te.fileNamePlaceholder}
                             onKeyDown={e => { if (e.key === 'Enter') handleConfirm(); }}
                             autoFocus
                         />
                     )}
                     <div className="fpicker-actions">
                         <button type="button" className="fpicker-btn fpicker-btn--cancel" onClick={onCancel}>
-                            Cancelar
+                            {te.cancel}
                         </button>
                         <button type="button" className="fpicker-btn fpicker-btn--confirm"
                             onClick={handleConfirm}
                             disabled={mode === 'open' ? !selected : !saveName.trim()}>
-                            {mode === 'open' ? 'Abrir' : 'Salvar'}
+                            {mode === 'open' ? te.open : te.save}
                         </button>
                     </div>
                 </div>
@@ -199,6 +206,9 @@ export default function TextEditor({
     onClose,
     onMaximizeChange,
 }: TextEditorProps) {
+    const { t } = useI18n();
+    const te = t.editor;
+
     // Window state
     const [position, setPosition]     = useState({ x: 0, y: 0 });
     const [mounted, setMounted]       = useState(false);
@@ -314,27 +324,27 @@ export default function TextEditor({
 
     // Save-as dialog confirm
     const handleSaveAsConfirm = (dirPath: string[], name: string) => {
-        const fullPath = [...dirPath, name];
         // Ensure .txt extension if no extension given
         const finalName = name.includes('.') ? name : name + '.txt';
-        const finalPath = [...dirPath, finalName];
+        // A localized name (e.g. "about.txt") maps to the key that is really stored ("sobre.txt")
+        const finalPath = canonicalizePath([...dirPath, finalName]);
+        const key = finalPath[finalPath.length - 1];
         const dirNode = getNodeAtPath(dirPath) as DirNode | null;
         if (!dirNode || dirNode.type !== 'dir') return;
-        dirNode.children[finalName] = { type: 'file', content };
+        dirNode.children[key] = { type: 'file', content };
         saveFileSystem();
         notifyFsChange();
         setCurrentPath(finalPath);
         setFileName(finalName);
         setSavedContent(content);
         setPicker(null);
-        void fullPath; // suppress unused
     };
 
     // New document
     const newDocument = () => {
         setContent('');
         setSavedContent('');
-        setFileName('Novo documento');
+        setFileName(te.untitled);
         setCurrentPath(null);
         setCursorPos({ line: 1, col: 1 });
     };
@@ -372,13 +382,13 @@ export default function TextEditor({
                     {/* Left: Open / New */}
                     <div className="txed-titlebar-side">
                         <button type="button" className="txed-btn txed-btn--open"
-                            onClick={() => setPicker('open')} aria-label="Abrir">
+                            onClick={() => setPicker('open')} aria-label={te.open}>
                             <FolderOpen size={14} />
-                            <span>Abrir</span>
+                            <span>{te.open}</span>
                             <ChevronDown size={12} style={{ opacity: 0.6 }} />
                         </button>
                         <button type="button" className="txed-btn txed-btn--icon"
-                            onClick={newDocument} aria-label="Novo documento">
+                            onClick={newDocument} aria-label={te.newDocument}>
                             <Plus size={15} strokeWidth={2.3} />
                         </button>
                     </div>
@@ -391,19 +401,19 @@ export default function TextEditor({
 
                     {/* Right: actions + window controls */}
                     <div className="txed-titlebar-side txed-titlebar-side--right">
-                        <button type="button" className="txed-btn txed-btn--icon" aria-label="Informações">
+                        <button type="button" className="txed-btn txed-btn--icon" aria-label={te.info}>
                             <Info size={14} strokeWidth={2} />
                         </button>
-                        <button type="button" className="txed-btn txed-btn--icon" aria-label="Menu">
+                        <button type="button" className="txed-btn txed-btn--icon" aria-label={te.menu}>
                             <Menu size={14} strokeWidth={2} />
                         </button>
                         <div className="txed-titlebar-divider" />
                         <button type="button" className="txed-btn txed-btn--icon"
-                            onClick={toggleMaximize} aria-label="Tela cheia">
+                            onClick={toggleMaximize} aria-label={te.fullscreen}>
                             <Square size={12} strokeWidth={2.2} />
                         </button>
                         <button type="button" className="txed-btn txed-btn--close"
-                            onClick={onClose} aria-label="Fechar">
+                            onClick={onClose} aria-label={te.close}>
                             <X size={13} strokeWidth={2.6} />
                         </button>
                     </div>
@@ -412,14 +422,14 @@ export default function TextEditor({
                 {/* ── Unsaved banner ── */}
                 {isDirty && (
                     <div className="txed-banner">
-                        <span>Alterações não salvas</span>
+                        <span>{te.unsaved}</span>
                         <div className="txed-banner-actions">
                             <button type="button" className="txed-banner-btn" onClick={save}>
-                                <Save size={13} /> Salvar
+                                <Save size={13} /> {te.save}
                             </button>
                             {!currentPath && (
                                 <button type="button" className="txed-banner-btn" onClick={() => setPicker('save')}>
-                                    Salvar como…
+                                    {te.saveAs}
                                 </button>
                             )}
                         </div>
@@ -450,7 +460,7 @@ export default function TextEditor({
                         autoComplete="off"
                         autoCapitalize="none"
                         autoCorrect="off"
-                        placeholder="Comece a digitar…"
+                        placeholder={te.placeholder}
                     />
                 </div>
 
@@ -458,14 +468,14 @@ export default function TextEditor({
                 <div className="txed-statusbar">
                     <span>Ln {cursorPos.line}, Col {cursorPos.col}</span>
                     <span className="txed-sb-sep" />
-                    <span>{lineCount} {lineCount === 1 ? 'linha' : 'linhas'}</span>
+                    <span>{te.lines(lineCount)}</span>
                     {currentPath && (
                         <>
                             <span className="txed-sb-sep" />
                             <span className="txed-sb-path">{currentPath.slice(-2).join('/')}</span>
                         </>
                     )}
-                    {isDirty && <><span className="txed-sb-sep" /><span className="txed-sb-modified">modificado</span></>}
+                    {isDirty && <><span className="txed-sb-sep" /><span className="txed-sb-modified">{te.modified}</span></>}
                     <span style={{ flex: 1 }} />
                     <span>UTF-8</span>
                 </div>

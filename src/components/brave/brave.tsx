@@ -4,13 +4,17 @@ import { motion } from 'framer-motion';
 import { NeatGradient, type NeatConfig } from '@firecms/neat';
 import './brave.css';
 import cvPdf from '../../assets/cv_augusto_jung.pdf';
+import cvPdfEn from '../../assets/Augusto Jung - Resume.pdf';
+import { useI18n } from '../../i18n/useI18n';
+import type { Dictionary } from '../../i18n/pt';
+
+// Text that depends on the language lives in `src/i18n` (`resume` section).
+// What is below is language-neutral (names, dates, technologies, links); each
+// item has an `id` that points to its text in the dictionary.
+type ResumeText = Dictionary['resume'];
 
 const PROFILE = {
     name: 'Augusto Jung',
-    role: 'Desenvolvedor Back-end | Node.js, TypeScript & Cloud AWS',
-    location: 'Taquara, RS — Brasil',
-    summary:
-        'Desenvolvedor Back-end especializado no ecossistema Node.js, TypeScript e AWS. Ampla experiência no desenvolvimento de APIs RESTful de alta performance, arquitetura de microsserviços, integrações entre sistemas corporativos e soluções impulsionadas por IA. Foco constante em código limpo, escalabilidade e automação.',
 };
 
 const CONTACT = {
@@ -20,59 +24,58 @@ const CONTACT = {
     github: 'github.com/gutojj',
 };
 
-const EXPERIENCES = [
+const EXPERIENCES: Array<{
+    id: keyof ResumeText['experiences'];
+    company: string;
+    period: string;
+    tags: string[];
+}> = [
     {
+        id: 'kxc',
         company: 'KXC Tecnologia',
-        role: 'Desenvolvedor Back-end / Cloud AWS',
         period: '05/2025 — 04/2026',
-        status: 'concluído',
-        description:
-            'Desenvolvimento de integrações em TypeScript entre sistemas CRM e o AWS Partner Central, viabilizando comunicação de dados em tempo real. Gestão e arquitetura de infraestrutura em nuvem utilizando AWS ECS, EC2, RDS e S3, focando em alta disponibilidade e otimização de recursos.',
         tags: ['TypeScript', 'Node.js', 'AWS ECS', 'AWS EC2', 'AWS RDS', 'AWS S3', 'REST APIs'],
     },
     {
+        id: 'allinsys',
         company: 'Allinsys',
-        role: 'Desenvolvedor Back-end',
         period: '01/2024 — 04/2025',
-        status: 'concluído',
-        description:
-            'Construção de APIs RESTful de alta escalabilidade em Node.js para o setor de turismo. Desenvolvimento de chat com tradução em tempo real (Google Translate API) e sistema de recomendação inteligente com IA (Gemini API) para roteiros turísticos. Melhorias de performance, refatoração de código e padronização.',
         tags: ['Node.js', 'TypeScript', 'REST API', 'Google Translate API', 'Gemini API', 'SQL'],
     },
 ];
 
-const PROJECTS = [
+const PROJECTS: Array<{
+    id: keyof ResumeText['projects'];
+    period: string;
+    tags: string[];
+    githubUrl: string;
+    hasAction: boolean;
+}> = [
     {
-        title: 'Cortex',
+        id: 'cortex',
         period: '2026',
-        description: 'Assistente inteligente integrado ao desktop do portfólio, capaz de conversar, interpretar documentos e analisar seu conteúdo de acordo com as instruções fornecidas.',
         tags: ['Node.js', 'Express', 'Gemini API'],
         githubUrl: `https://${CONTACT.github}/genai-chat-api`,
-        githubLabel: 'Ver no GitHub',
-        actionLabel: 'Abrir Cortex',
         hasAction: true,
     },
     {
-        title: 'Vem mais por aí',
+        id: 'upcoming',
         period: '2026',
-        description: 'Atualmente estou trabalhando em um novo projeto para analise de curriculos e perfis de linkedin, utilizando o Cortex com Gemini para fornecer insights e recomendações personalizadas.',
         tags: ['Next.js', 'Node.js', 'Express', 'Gemini API'],
         githubUrl: `https://${CONTACT.github}`,
-        githubLabel: 'Ver no GitHub',
-        actionLabel: 'Abrir Site',
         hasAction: false,
     },
 ];
 
-const SKILL_GROUPS = [
-    { label: 'Back-end', items: ['Node.js', 'TypeScript', 'Java', 'Spring Boot', 'REST APIs', 'Microsserviços', 'Express ', 'NestJS'] },
-    { label: 'Cloud & Dados', items: ['AWS (ECS, EC2, RDS, S3)', 'PostgreSQL', 'MySQL', 'Redis', 'Docker', 'Git', 'GitHub', 'Gemini API'] },
-    { label: 'Front-end & Ferramentas', items: ['React.js', 'Next.js', 'HTML5', 'CSS3 ', 'SASS', 'Tailwind CSS', 'Postman', 'Linux / Bash'] },
+const getSkillGroups = (skills: ResumeText['skills']) => [
+    { label: skills.backend, items: ['Node.js', 'TypeScript', 'Java', 'Spring Boot', 'REST APIs', skills.microservices, 'Express ', 'NestJS'] },
+    { label: skills.cloud, items: ['AWS (ECS, EC2, RDS, S3)', 'PostgreSQL', 'MySQL', 'Redis', 'Docker', 'Git', 'GitHub', 'Gemini API'] },
+    { label: skills.frontend, items: ['React.js', 'Next.js', 'HTML5', 'CSS3 ', 'SASS', 'Tailwind CSS', 'Postman', 'Linux / Bash'] },
 ];
 
-const EDUCATION = [
-    { title: 'Técnico em Informática', place: 'Escola Técnica Estadual Monteiro Lobato (CIMOL)', period: '2022 — 2024' },
-    { title: 'Dev the Devs', place: 'Pontifícia Universidade Católica do Rio Grande do Sul (PUCRS)', period: '2021 — 2022' },
+const EDUCATION: Array<{ id: keyof ResumeText['education']; period: string }> = [
+    { id: 'technical', period: '2022 — 2024' },
+    { id: 'devTheDevs', period: '2021 — 2022' },
 ];
 
 const CERTIFICATIONS = [
@@ -215,6 +218,8 @@ function HeroGradient() {
 }
 
 function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveResumeBrowserProps) {
+    const { t, lang } = useI18n();
+    const text = t.resume;
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [mounted, setMounted] = useState(false);
     const [dragging, setDragging] = useState(false);
@@ -316,14 +321,14 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
             >
                 <div className="brave-tab">
                     <span className="brave-tab-dot" />
-                    <span className="brave-tab-title">Augusto Jung — Currículo</span>
+                    <span className="brave-tab-title">{text.tabTitle}</span>
                     <span className="brave-tab-close"><X size={11} strokeWidth={2.4} /></span>
                 </div>
                 <div className="brave-winctrls">
                     <button
                         type="button"
                         className="brave-winbtn brave-winbtn-max"
-                        aria-label={isMaximized ? "Restaurar" : "Tela Cheia"}
+                        aria-label={isMaximized ? text.restore : text.fullscreen}
                         onClick={toggleMaximize}
                     >
                         <Square size={13} strokeWidth={2.2} />
@@ -331,7 +336,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                     <button
                         type="button"
                         className="brave-winbtn brave-winbtn-close"
-                        aria-label="Fechar"
+                        aria-label={text.close}
                         onClick={onClose}
                     >
                         <X size={13} strokeWidth={2.6} />
@@ -348,7 +353,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                 </div>
                 <div className="brave-address">
                     <span className="brave-shield" aria-hidden="true" />
-                    <span className="brave-url">gutojj.dev/curriculo</span>
+                    <span className="brave-url">{text.address}</span>
                 </div>
             </div>
 
@@ -370,7 +375,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                                 transition={{ duration: 0.6 }}
                             >
                                 <span className="pulse-dot" />
-                                Disponível para trabalho
+                                {text.available}
                             </motion.div>
 
                             <motion.h1
@@ -388,7 +393,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 0.8, delay: 0.4 }}
                             >
-                                {PROFILE.role}
+                                {text.role}
                             </motion.p>
 
                             <motion.p
@@ -397,7 +402,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 0.8, delay: 0.6 }}
                             >
-                                {PROFILE.summary}
+                                {text.summary}
                             </motion.p>
 
                             <motion.div
@@ -408,7 +413,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                             >
                                 <a href={`mailto:${CONTACT.email}`} className="btn-primary">
                                     <Mail size={18} color="#0a0e14" strokeWidth={2.5} />
-                                    Falar comigo
+                                    {text.contactMe}
                                 </a>
                                 <a href={`https://${CONTACT.github}`} target="_blank" rel="noreferrer" className="btn-secondary">
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -424,7 +429,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                                     </svg>
                                     LinkedIn
                                 </a>
-                                <a download="CV_Augusto_Jung.pdf" href={cvPdf} className="btn-secondary">
+                                <a download={text.cvFileName} href={lang === 'en' ? cvPdfEn : cvPdf} className="btn-secondary">
                                     <Download size={18} />
                                     CV
                                 </a>
@@ -445,7 +450,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                         >
                             <div className="bento-header">
                                 <Briefcase className="bento-icon" size={24} />
-                                <h2 className="bento-title">Experiência</h2>
+                                <h2 className="bento-title">{text.experienceTitle}</h2>
                             </div>
                             <div className="timeline">
                                 {EXPERIENCES.map((exp, i) => (
@@ -463,8 +468,8 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                                                 <h3 className="timeline-company">{exp.company}</h3>
                                                 <span className="timeline-period">{exp.period}</span>
                                             </div>
-                                            <p className="timeline-role">{exp.role}</p>
-                                            <p className="timeline-desc">{exp.description}</p>
+                                            <p className="timeline-role">{text.experiences[exp.id].role}</p>
+                                            <p className="timeline-desc">{text.experiences[exp.id].description}</p>
                                             <div className="tag-list">
                                                 {exp.tags.map((tag) => (
                                                     <span key={tag} className="tag-modern">{tag}</span>
@@ -486,13 +491,13 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                         >
                             <div className="bento-header">
                                 <Sparkles className="bento-icon" size={24} />
-                                <h2 className="bento-title">Projetos</h2>
+                                <h2 className="bento-title">{text.projectsTitle}</h2>
                             </div>
                             <div className="projects-scroll">
                                 {PROJECTS.map((project) => (
-                                    <div key={project.title} className="project-card-modern">
-                                        <h3 className="project-title-modern">{project.title}</h3>
-                                        <p className="project-desc-modern">{project.description}</p>
+                                    <div key={project.id} className="project-card-modern">
+                                        <h3 className="project-title-modern">{text.projects[project.id].title}</h3>
+                                        <p className="project-desc-modern">{text.projects[project.id].description}</p>
                                         <div className="tag-list">
                                             {project.tags.map((tag) => (
                                                 <span key={tag} className="tag-modern">{tag}</span>
@@ -508,7 +513,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                                             {project.hasAction && (
                                                 <button onClick={() => onOpenCortex?.()} className="project-link project-link-primary">
                                                     <ExternalLink size={16} />
-                                                    {project.actionLabel}
+                                                    {text.projects.cortex.actionLabel}
                                                 </button>
                                             )}
                                         </div>
@@ -527,10 +532,10 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                         >
                             <div className="bento-header">
                                 <Code2 className="bento-icon" size={24} />
-                                <h2 className="bento-title">Stack</h2>
+                                <h2 className="bento-title">{text.stackTitle}</h2>
                             </div>
                             <div className="skills-modern">
-                                {SKILL_GROUPS.map((group, i) => (
+                                {getSkillGroups(text.skills).map((group, i) => (
                                     <motion.div
                                         key={group.label}
                                         className="skill-group-modern"
@@ -560,13 +565,13 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                         >
                             <div className="bento-header">
                                 <GraduationCap className="bento-icon" size={24} />
-                                <h2 className="bento-title">Formação</h2>
+                                <h2 className="bento-title">{text.educationTitle}</h2>
                             </div>
                             <div className="education-list">
                                 {EDUCATION.map((edu) => (
-                                    <div key={edu.title} className="education-item">
-                                        <p className="education-title">{edu.title}</p>
-                                        <p className="education-place">{edu.place}</p>
+                                    <div key={edu.id} className="education-item">
+                                        <p className="education-title">{text.education[edu.id].title}</p>
+                                        <p className="education-place">{text.education[edu.id].place}</p>
                                         <p className="education-period">{edu.period}</p>
                                     </div>
                                 ))}
@@ -583,7 +588,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
                         >
                             <div className="bento-header">
                                 <Award className="bento-icon" size={24} />
-                                <h2 className="bento-title">Certificações</h2>
+                                <h2 className="bento-title">{text.certificationsTitle}</h2>
                             </div>
                             {CERTIFICATIONS.map((cert) => (
                                 <a key={cert.title} href={cert.url} target="_blank" rel="noreferrer" className="cert-modern">
@@ -600,7 +605,7 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
 
                     {/* Footer Minimal */}
                     <footer className="footer-modern">
-                        <p>© 2026 Augusto Jung — Desenvolvedor Back-end</p>
+                        <p>{text.footer}</p>
                         <div className="footer-links">
                             <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
                             <span>·</span>

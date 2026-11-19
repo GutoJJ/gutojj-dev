@@ -2,8 +2,10 @@ import GnomeWindow from '../generic_window/window';
 import './postman.css'
 
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Folder, Send, Code2, Clock } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n';
+import type { Dictionary } from '../../i18n/pt';
 
 interface ApiResponse {
     status: number;
@@ -40,52 +42,60 @@ const METHOD_COLOR: Record<ApiRequest['method'], string> = {
     PATCH: '#4ade80',
 };
 
-const DEFAULT_COLLECTIONS: ApiCollection[] = [
-    {
-        id: 'recomendador',
-        name: 'Recomendador de Destinos',
-        repoUrl: 'https://github.com/gutojj/recomendador-destinos',
-        requests: [
-            {
-                id: 'r1',
-                name: 'Gerar recomendação',
-                method: 'POST',
-                url: 'https://api.gutojj.dev/v1/recomendacao',
-                body: '{\n  "orcamento": "medio",\n  "clima": "quente"\n}',
-                response: { status: 200, timeMs: 186, body: '{\n  "destino": "Florianópolis",\n  "score": 0.94\n}' },
-            },
-            {
-                id: 'r2',
-                name: 'Histórico de buscas',
-                method: 'GET',
-                url: 'https://api.gutojj.dev/v1/recomendacao/historico',
-                response: { status: 200, timeMs: 74, body: '{\n  "total": 12,\n  "itens": []\n}' },
-            },
-        ],
-    },
-    {
-        id: 'integracoes',
-        name: 'Hub de Integrações',
-        repoUrl: 'https://github.com/gutojj/hub-integracoes',
-        requests: [
-            {
-                id: 'r3',
-                name: 'Receber webhook',
-                method: 'POST',
-                url: 'https://api.gutojj.dev/v1/webhooks/entrada',
-                body: '{\n  "evento": "novo_lead",\n  "origem": "crm"\n}',
-                response: { status: 202, timeMs: 41, body: '{\n  "recebido": true\n}' },
-            },
-            {
-                id: 'r4',
-                name: 'Reprocessar falha',
-                method: 'PUT',
-                url: 'https://api.gutojj.dev/v1/webhooks/{id}/reprocessar',
-                response: { status: 200, timeMs: 98, body: '{\n  "status": "reprocessado"\n}' },
-            },
-        ],
-    },
-];
+// Names, URLs and JSON bodies come from the dictionary (the demo API contract is
+// localized too). Ids, methods, status codes and timings are the same in every language.
+function buildCollections(t: Dictionary): ApiCollection[] {
+    const r = t.postman.requests;
+
+    return [
+        {
+            id: 'recomendador',
+            name: t.postman.collections.recomendador,
+            repoUrl: 'https://github.com/gutojj/recomendador-destinos',
+            requests: [
+                {
+                    id: 'r1',
+                    name: r.r1.name,
+                    method: 'POST',
+                    url: r.r1.url,
+                    body: r.r1.body || undefined,
+                    response: { status: 200, timeMs: 186, body: r.r1.response },
+                },
+                {
+                    id: 'r2',
+                    name: r.r2.name,
+                    method: 'GET',
+                    url: r.r2.url,
+                    body: r.r2.body || undefined,
+                    response: { status: 200, timeMs: 74, body: r.r2.response },
+                },
+            ],
+        },
+        {
+            id: 'integracoes',
+            name: t.postman.collections.integracoes,
+            repoUrl: 'https://github.com/gutojj/hub-integracoes',
+            requests: [
+                {
+                    id: 'r3',
+                    name: r.r3.name,
+                    method: 'POST',
+                    url: r.r3.url,
+                    body: r.r3.body || undefined,
+                    response: { status: 202, timeMs: 41, body: r.r3.response },
+                },
+                {
+                    id: 'r4',
+                    name: r.r4.name,
+                    method: 'PUT',
+                    url: r.r4.url,
+                    body: r.r4.body || undefined,
+                    response: { status: 200, timeMs: 98, body: r.r4.response },
+                },
+            ],
+        },
+    ];
+}
 
 function highlightJson(json: string) {
     return json
@@ -98,7 +108,9 @@ function highlightJson(json: string) {
 }
 
 
-function ApiCollectionsExplorer({ collections = DEFAULT_COLLECTIONS, onOpenVSCode }: ApiCollectionsExplorerProps) {
+function ApiCollectionsExplorer({ collections: collectionsProp, onOpenVSCode }: ApiCollectionsExplorerProps) {
+    const { t } = useI18n();
+    const collections = useMemo(() => collectionsProp ?? buildCollections(t), [collectionsProp, t]);
     const [expanded, setExpanded] = useState<Set<string>>(new Set([collections[0]?.id]));
     const [activeReqId, setActiveReqId] = useState<string>(collections[0]?.requests[0]?.id ?? '');
     const [sending, setSending] = useState(false);
@@ -146,7 +158,7 @@ function ApiCollectionsExplorer({ collections = DEFAULT_COLLECTIONS, onOpenVSCod
                             <button
                                 type="button"
                                 className="ace-vscode-btn"
-                                title="Abrir no VS Code"
+                                title={t.postman.openInVSCode}
                                 onClick={() => onOpenVSCode?.(col)}
                             >
                                 <Code2 size={13} strokeWidth={2} />
@@ -182,7 +194,7 @@ function ApiCollectionsExplorer({ collections = DEFAULT_COLLECTIONS, onOpenVSCod
                     <span className="ace-url">{activeRequest.url}</span>
                     <button type="button" className="ace-send-btn" onClick={handleSend} disabled={sending}>
                         <Send size={12} strokeWidth={2.4} color='#14181d'/>
-                        {sending ? 'Enviando...' : 'Send'}
+                        {sending ? t.postman.sending : 'Send'}
                     </button>
                 </div>
 
@@ -197,7 +209,7 @@ function ApiCollectionsExplorer({ collections = DEFAULT_COLLECTIONS, onOpenVSCod
                     {sending ? (
                         <div className="ace-loading">
                             <span className="ace-spinner" />
-                            aguardando resposta...
+                            {t.postman.waiting}
                         </div>
                     ) : (
                         <>

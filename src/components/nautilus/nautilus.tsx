@@ -30,9 +30,11 @@ import {
     saveFileSystem,
     notifyFsChange,
     subscribeFsChanges,
+    displayName,
     type DirNode,
     type FsNode,
 } from '../../fileSystemStore';
+import { useI18n } from '../../i18n/useI18n';
 import './nautilus.css';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -55,20 +57,16 @@ interface SidebarItem {
     virtual?: boolean;
 }
 
-const SIDEBAR_PINNED: SidebarItem[] = [
-    { label: 'Pasta pessoal', icon: <Home size={15} />, path: ['home', USER] },
-    { label: 'Recentes',      icon: <Clock size={15} />, path: ['home', USER], virtual: true },
-    { label: 'Favoritos',     icon: <Star size={15} />,  path: ['home', USER], virtual: true },
-    { label: 'Rede',          icon: <Wifi size={15} />,  path: ['home', USER], virtual: true },
-    { label: 'Lixeira',       icon: <Trash2 size={15} />, path: ['home', USER], virtual: true },
-];
+const HOME_PATH = ['home', USER];
 
-const SIDEBAR_PLACES: SidebarItem[] = [
-    { label: 'Documentos', icon: <FolderOpen size={15} />, path: ['home', USER, 'Documentos'] },
-    { label: 'Músicas',    icon: <Music size={15} />,      path: ['home', USER, 'Músicas'] },
-    { label: 'Imagens',    icon: <Image size={15} />,      path: ['home', USER, 'Imagens'] },
-    { label: 'Vídeos',     icon: <Video size={15} />,      path: ['home', USER, 'Vídeos'] },
-    { label: 'Downloads',  icon: <Download size={15} />,   path: ['home', USER, 'Downloads'] },
+// Standard folders: `key` is the name stored in the file system; the label shown
+// in the sidebar is localized with `displayName`.
+const PLACE_FOLDERS: Array<{ key: string; icon: React.ReactNode }> = [
+    { key: 'Documentos', icon: <FolderOpen size={15} /> },
+    { key: 'Músicas',    icon: <Music size={15} /> },
+    { key: 'Imagens',    icon: <Image size={15} /> },
+    { key: 'Vídeos',     icon: <Video size={15} /> },
+    { key: 'Downloads',  icon: <Download size={15} /> },
 ];
 
 // ── Icon helpers ──────────────────────────────────────────────────────────
@@ -97,6 +95,23 @@ interface CtxMenu {
 // ── Main Component ────────────────────────────────────────────────────────
 
 export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }: NautilusProps) {
+    const { t, lang, locale } = useI18n();
+    const tn = t.nautilus;
+
+    const sidebarPinned: SidebarItem[] = [
+        { label: tn.home,    icon: <Home size={15} />,   path: HOME_PATH },
+        { label: tn.recent,  icon: <Clock size={15} />,  path: HOME_PATH, virtual: true },
+        { label: tn.starred, icon: <Star size={15} />,   path: HOME_PATH, virtual: true },
+        { label: tn.network, icon: <Wifi size={15} />,   path: HOME_PATH, virtual: true },
+        { label: tn.trash,   icon: <Trash2 size={15} />, path: HOME_PATH, virtual: true },
+    ];
+
+    const sidebarPlaces: SidebarItem[] = PLACE_FOLDERS.map(({ key, icon }) => ({
+        label: displayName(HOME_PATH, key, lang),
+        icon,
+        path: [...HOME_PATH, key],
+    }));
+
     // Window state
     const [position, setPosition]     = useState({ x: 0, y: 0 });
     const [mounted, setMounted]       = useState(false);
@@ -219,23 +234,28 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
     };
 
     // ── Entries ──────────────────────────────────────────────────────────
+    // `entry.name` is the key stored in the file system; `shownName` is what the user sees.
+    const shownName = (name: string) => displayName(currentPath, name, lang);
     const currentNode = getNodeAtPath(currentPath);
     const allEntries: FsEntry[] = currentNode?.type === 'dir'
         ? Object.entries(currentNode.children)
             .map(([name, node]) => ({ name, node }))
             .sort((a, b) => {
                 if (a.node.type !== b.node.type) return a.node.type === 'dir' ? -1 : 1;
-                return a.name.localeCompare(b.name, 'pt-BR');
+                return shownName(a.name).localeCompare(shownName(b.name), locale);
             })
         : [];
 
     const entries = searchQuery
-        ? allEntries.filter(e => e.name.toLowerCase().includes(searchQuery.toLowerCase()))
+        ? allEntries.filter(e => {
+            const query = searchQuery.toLowerCase();
+            return e.name.toLowerCase().includes(query) || shownName(e.name).toLowerCase().includes(query);
+        })
         : allEntries;
 
     // ── Breadcrumb ───────────────────────────────────────────────────────
     const crumbs = currentPath.map((seg, i) => ({
-        label: (seg === USER && i === 1) ? 'Pasta pessoal' : seg,
+        label: (seg === USER && i === 1) ? tn.home : displayName(currentPath.slice(0, i), seg, lang),
         path: currentPath.slice(0, i + 1),
     }));
 
@@ -244,7 +264,7 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
         if (entry.node.type === 'dir') {
             navigate([...currentPath, entry.name]);
         } else if (entry.node.type === 'file') {
-            onOpenTextEditor?.([...currentPath, entry.name], entry.name, entry.node.content);
+            onOpenTextEditor?.([...currentPath, entry.name], shownName(entry.name), entry.node.content);
         }
     };
 
@@ -263,8 +283,8 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
             console.warn('[Nautilus] createFolder: target is not a dir or null');
             return;
         }
-        let name = 'Nova pasta'; let i = 2;
-        while (node.children[name]) name = `Nova pasta ${i++}`;
+        let name = tn.newFolderName; let i = 2;
+        while (node.children[name]) name = tn.newFolderNameN(i++);
         node.children[name] = { type: 'dir', children: {} };
         saveFileSystem(); notifyFsChange();
         if (targetPath.join('/') !== currentPath.join('/')) {
@@ -289,8 +309,8 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
             console.warn('[Nautilus] createTextFile: target is not a dir or null');
             return;
         }
-        let name = 'Novo documento.txt'; let i = 2;
-        while (node.children[name]) name = `Novo documento ${i++}.txt`;
+        let name = tn.newTextFileName; let i = 2;
+        while (node.children[name]) name = tn.newTextFileNameN(i++);
         node.children[name] = { type: 'file', content: '' };
         saveFileSystem(); notifyFsChange();
         if (targetPath.join('/') !== currentPath.join('/')) {
@@ -318,16 +338,18 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
     const startRename = (entry: FsEntry) => {
         setCtxMenu(null);
         setRenaming({ name: entry.name });
-        setRenameValue(entry.name);
+        setRenameValue(shownName(entry.name));
         setSelected(entry.name);
     };
 
     const commitRename = () => {
         if (!renaming) return;
         const newName = renameValue.trim();
-        if (!newName || newName === renaming.name) { setRenaming(null); return; }
+        // Unchanged: same stored name, or same localized name that was on screen.
+        if (!newName || newName === renaming.name || newName === shownName(renaming.name)) { setRenaming(null); return; }
         const parent = getNodeAtPath(currentPath) as DirNode | null;
-        if (!parent || parent.type !== 'dir' || parent.children[newName]) { setRenaming(null); return; }
+        // `getNodeAtPath` also catches names that clash through a localized alias.
+        if (!parent || parent.type !== 'dir' || getNodeAtPath([...currentPath, newName])) { setRenaming(null); return; }
         parent.children[newName] = parent.children[renaming.name];
         delete parent.children[renaming.name];
         saveFileSystem(); notifyFsChange(); forceUpdate(n => n + 1);
@@ -366,11 +388,11 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                 {/* Left: nav arrows */}
                 <div className="naut-titlebar-side">
                     <button type="button" className="naut-btn naut-btn--icon" onClick={goBack}
-                        disabled={histIdx <= 0} aria-label="Voltar">
+                        disabled={histIdx <= 0} aria-label={tn.back}>
                         <ChevronLeft size={16} />
                     </button>
                     <button type="button" className="naut-btn naut-btn--icon" onClick={goForward}
-                        disabled={histIdx >= navHistory.length - 1} aria-label="Avançar">
+                        disabled={histIdx >= navHistory.length - 1} aria-label={tn.forward}>
                         <ChevronRight size={16} />
                     </button>
                 </div>
@@ -381,7 +403,7 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                         <div className="naut-search">
                             <Search size={13} className="naut-search-icon" />
                             <input ref={searchRef} className="naut-search-input"
-                                placeholder="Pesquisar arquivos…" value={searchQuery}
+                                placeholder={tn.searchPlaceholder} value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 onKeyDown={e => { if (e.key === 'Escape') { setSearchOpen(false); setSearchQuery(''); } }}
                             />
@@ -412,24 +434,24 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                 <div className="naut-titlebar-side naut-titlebar-side--right">
                     <button type="button" className={`naut-btn naut-btn--icon ${searchOpen ? 'active' : ''}`}
                         onClick={() => { setSearchOpen(v => !v); if (searchOpen) setSearchQuery(''); }}
-                        aria-label="Pesquisar">
+                        aria-label={tn.search}>
                         <Search size={15} />
                     </button>
                     <button type="button" className="naut-btn naut-btn--icon"
                         onClick={() => setViewMode(v => v === 'grid' ? 'list' : 'grid')}
-                        aria-label="Alternar visualização">
+                        aria-label={tn.toggleView}>
                         {viewMode === 'grid' ? <List size={15} /> : <Grid2X2 size={15} />}
                     </button>
                     <button type="button" className={`naut-btn naut-btn--icon ${sidebarOpen ? 'active' : ''}`}
-                        onClick={() => setSidebarOpen(v => !v)} aria-label="Painel lateral">
+                        onClick={() => setSidebarOpen(v => !v)} aria-label={tn.sidebar}>
                         <MoreVertical size={15} />
                     </button>
                     <div className="naut-titlebar-divider" />
-                    <button type="button" className="naut-btn naut-btn--icon" aria-label="Tela cheia"
+                    <button type="button" className="naut-btn naut-btn--icon" aria-label={tn.fullscreen}
                         onClick={toggleMaximize}>
                         <Square size={13} strokeWidth={2.2} />
                     </button>
-                    <button type="button" className="naut-btn naut-btn--close" aria-label="Fechar"
+                    <button type="button" className="naut-btn naut-btn--close" aria-label={tn.close}
                         onClick={onClose}>
                         <X size={13} strokeWidth={2.6} />
                     </button>
@@ -442,7 +464,7 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                 <aside className={`naut-sidebar ${sidebarOpen ? '' : 'naut-sidebar--closed'}`}>
                     <nav className="naut-sidebar-nav">
                         <div className="naut-sidebar-group">
-                            {SIDEBAR_PINNED.map(item => (
+                            {sidebarPinned.map(item => (
                                 <button key={item.label} type="button"
                                     className={`naut-sidebar-item ${!item.virtual && currentPath.join('/') === item.path.join('/') ? 'active' : ''}`}
                                     onClick={() => !item.virtual && navigate(item.path)}>
@@ -452,8 +474,8 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                             ))}
                         </div>
                         <div className="naut-sidebar-group">
-                            <span className="naut-sidebar-heading">Locais</span>
-                            {SIDEBAR_PLACES.map(item => (
+                            <span className="naut-sidebar-heading">{tn.places}</span>
+                            {sidebarPlaces.map(item => (
                                 <button key={item.label} type="button"
                                     className={`naut-sidebar-item ${currentPath.join('/') === item.path.join('/') ? 'active' : ''}`}
                                     onClick={() => navigate(item.path)}>
@@ -473,7 +495,7 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                 >
                     {entries.length === 0 && (
                         <div className="naut-empty">
-                            {searchQuery ? 'Nenhum resultado.' : 'Esta pasta está vazia.'}
+                            {searchQuery ? tn.noResults : tn.emptyFolder}
                         </div>
                     )}
 
@@ -502,7 +524,7 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                                         onClick={e => e.stopPropagation()}
                                     />
                                 ) : (
-                                    <span className="naut-entry-name">{entry.name}</span>
+                                    <span className="naut-entry-name">{shownName(entry.name)}</span>
                                 )}
                             </div>
                         );
@@ -512,8 +534,8 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
 
             {/* ── Status bar ── */}
             <div className="naut-statusbar">
-                <span>{entries.length} {entries.length === 1 ? 'item' : 'itens'}</span>
-                {selected && <span className="naut-statusbar-sel">· {selected}</span>}
+                <span>{tn.items(entries.length)}</span>
+                {selected && <span className="naut-statusbar-sel">· {shownName(selected)}</span>}
             </div>
         </div>
 
@@ -530,11 +552,11 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                         <>
                             <button type="button" className="naut-ctx-item"
                                 onClick={() => createFolder(currentPath)}>
-                                <Folder size={15} /> Nova pasta
+                                <Folder size={15} /> {tn.newFolder}
                             </button>
                             <button type="button" className="naut-ctx-item"
                                 onClick={() => createTextFile(currentPath)}>
-                                <FileText size={15} /> Novo documento de texto
+                                <FileText size={15} /> {tn.newTextDocument}
                             </button>
                         </>
                     )}
@@ -544,7 +566,7 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                                 <>
                                     <button type="button" className="naut-ctx-item"
                                         onClick={() => { openEntry(menuEntry); setCtxMenu(null); }}>
-                                        <FolderOpen size={15} /> Abrir
+                                        <FolderOpen size={15} /> {tn.open}
                                     </button>
                                     <div className="naut-ctx-sep" />
                                     <button type="button" className="naut-ctx-item"
@@ -552,14 +574,14 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                                             console.log('[Nautilus CTX] Nova pasta aqui clicked, menuPath:', menuPath);
                                             createFolder(menuPath);
                                         }}>
-                                        <Folder size={15} /> Nova pasta aqui
+                                        <Folder size={15} /> {tn.newFolderHere}
                                     </button>
                                     <button type="button" className="naut-ctx-item"
                                         onClick={() => {
                                             console.log('[Nautilus CTX] Criar arquivo clicked, menuPath:', menuPath);
                                             createTextFile(menuPath);
                                         }}>
-                                        <FileText size={15} /> Criar arquivo de texto
+                                        <FileText size={15} /> {tn.createTextFile}
                                     </button>
                                     <div className="naut-ctx-sep" />
                                 </>
@@ -567,18 +589,18 @@ export default function Nautilus({ onClose, onMaximizeChange, onOpenTextEditor }
                                 <>
                                     <button type="button" className="naut-ctx-item"
                                         onClick={() => { openEntry(menuEntry); setCtxMenu(null); }}>
-                                        <FileText size={15} /> Abrir
+                                        <FileText size={15} /> {tn.open}
                                     </button>
                                     <div className="naut-ctx-sep" />
                                 </>
                             )}
                             <button type="button" className="naut-ctx-item"
                                 onClick={() => startRename(menuEntry)}>
-                                <FileText size={15} /> Renomear
+                                <FileText size={15} /> {tn.rename}
                             </button>
                             <button type="button" className="naut-ctx-item naut-ctx-item--danger"
                                 onClick={() => deleteEntry(menuEntry)}>
-                                <Trash2 size={15} /> Mover para lixeira
+                                <Trash2 size={15} /> {tn.moveToTrash}
                             </button>
                         </>
                     )}
