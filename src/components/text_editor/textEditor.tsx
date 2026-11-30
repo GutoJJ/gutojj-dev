@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
     Plus,
     Menu,
@@ -15,18 +16,18 @@ import {
     File,
 } from 'lucide-react';
 import {
-    USER,
+    HOME_PATH,
     getNodeAtPath,
+    listEntries,
+    getBreadcrumbs,
     writeFileFs,
-    notifyFsChange,
-    saveFileSystem,
     subscribeFsChanges,
     displayName,
     canonicalizePath,
-    type DirNode,
-    type FsNode,
+    type FsEntry,
 } from '../../fileSystemStore';
 import { useI18n } from '../../i18n/useI18n';
+import { useWindowFrame } from '../generic_window/useWindowFrame';
 import './textEditor.css';
 
 // ── File-picker dialog ────────────────────────────────────────────────────
@@ -41,8 +42,8 @@ interface FilePickerProps {
 function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps) {
     const { t, lang, locale } = useI18n();
     const te = t.editor;
-    const [currentPath, setCurrentPath] = useState<string[]>(['home', USER]);
-    const [navHistory, setNavHistory]   = useState<string[][]>([['home', USER]]);
+    const [currentPath, setCurrentPath] = useState<string[]>(HOME_PATH);
+    const [navHistory, setNavHistory]   = useState<string[][]>([HOME_PATH]);
     const [histIdx, setHistIdx]         = useState(0);
     const [selected, setSelected]       = useState<string | null>(null);
     const [saveName, setSaveName]       = useState(defaultName ?? te.untitledFile);
@@ -70,21 +71,8 @@ function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps)
 
     // Entry names are the keys stored in the file system; `shownName` is what the user sees.
     const shownName = (name: string) => displayName(currentPath, name, lang);
-    const node = getNodeAtPath(currentPath);
-    type Entry = { name: string; node: FsNode };
-    const entries: Entry[] = node?.type === 'dir'
-        ? Object.entries(node.children)
-            .map(([name, n]) => ({ name, node: n }))
-            .sort((a, b) => {
-                if (a.node.type !== b.node.type) return a.node.type === 'dir' ? -1 : 1;
-                return shownName(a.name).localeCompare(shownName(b.name), locale);
-            })
-        : [];
-
-    const crumbs = currentPath.map((seg, i) => ({
-        label: seg === USER && i === 1 ? te.home : displayName(currentPath.slice(0, i), seg, lang),
-        path: currentPath.slice(0, i + 1),
-    }));
+    const entries = listEntries(currentPath, lang, locale);
+    const crumbs = getBreadcrumbs(currentPath, lang, te.home);
 
     const handleConfirm = () => {
         if (mode === 'open') {
@@ -99,7 +87,7 @@ function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps)
         }
     };
 
-    const handleEntryClick = (e: Entry) => {
+    const handleEntryClick = (e: FsEntry) => {
         if (e.node.type === 'dir') {
             navigate([...currentPath, e.name]);
         } else {
@@ -108,7 +96,8 @@ function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps)
         }
     };
 
-    return (
+    // In a portal: inside the window, its `transform` would trap the fixed overlay.
+    return createPortal(
         <div className="fpicker-overlay" onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
             <div className="fpicker-dialog">
                 {/* Header */}
@@ -145,7 +134,7 @@ function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps)
                     )}
                     {entries.map(e => (
                         <button key={e.name} type="button"
-                            className={`fpicker-entry ${selected === e.name ? 'fpicker-entry--sel' : ''} ${mode === 'open' && e.node.type === 'dir' ? '' : ''}`}
+                            className={`fpicker-entry ${selected === e.name ? 'fpicker-entry--sel' : ''}`}
                             onClick={() => handleEntryClick(e)}
                             onDoubleClick={() => {
                                 if (e.node.type === 'dir') navigate([...currentPath, e.name]);
@@ -183,16 +172,17 @@ function FilePicker({ mode, defaultName, onConfirm, onCancel }: FilePickerProps)
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }
 
 // ── TextEditor props ──────────────────────────────────────────────────────
 
 interface TextEditorProps {
-    filePath: string[] | null;
+    filePath: string[];
     fileName: string;
-    initialContent?: string;
+    initialContent: string;
     onClose?: () => void;
     onMaximizeChange?: (v: boolean) => void;
 }
@@ -202,20 +192,15 @@ interface TextEditorProps {
 export default function TextEditor({
     filePath,
     fileName: initialFileName,
-    initialContent = '',
+    initialContent,
     onClose,
     onMaximizeChange,
 }: TextEditorProps) {
     const { t } = useI18n();
     const te = t.editor;
 
-    // Window state
-    const [position, setPosition]     = useState({ x: 0, y: 0 });
-    const [mounted, setMounted]       = useState(false);
-    const [isMaximized, setIsMaximized] = useState(false);
-    const [dragging, setDragging]     = useState(false);
-    const windowRef  = useRef<HTMLDivElement>(null);
-    const dragState  = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
+    const { frameRef, frameClass, frameStyle, titlebarProps, isMaximized, toggleMaximize } =
+        useWindowFrame({ onMaximizeChange });
 
     // Document state
     const [content, setContent]         = useState(initialContent);
@@ -224,73 +209,17 @@ export default function TextEditor({
     const [currentPath, setCurrentPath] = useState<string[] | null>(filePath);
     const [cursorPos, setCursorPos]     = useState({ line: 1, col: 1 });
     const [picker, setPicker]           = useState<'open' | 'save' | null>(null);
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     const isDirty    = content !== savedContent;
     const lineCount  = content.split('\n').length;
     const displayTitle = isDirty ? `${fileName} *` : fileName;
 
-    // ── Mount animation ──────────────────────────────────────────────────
-    useEffect(() => {
-        const id = requestAnimationFrame(() => setMounted(true));
-        return () => cancelAnimationFrame(id);
-    }, []);
-
-    // ── Maximize callback ────────────────────────────────────────────────
-    const onMaxRef = useRef(onMaximizeChange);
-    useEffect(() => { onMaxRef.current = onMaximizeChange; });
-    useEffect(() => { onMaxRef.current?.(isMaximized); }, [isMaximized]);
-
-    // Re-sync when filePath prop changes
-    useEffect(() => {
-        setContent(initialContent);
-        setSavedContent(initialContent);
-        setFileName(initialFileName);
-        setCurrentPath(filePath);
-    }, [filePath?.join('/')]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // ── Drag ─────────────────────────────────────────────────────────────
-    const onTitlebarPointerDown = useCallback((e: React.PointerEvent) => {
-        if (isMaximized || (e.target as HTMLElement).closest('.txed-btn')) return;
-        dragState.current = { sx: e.clientX, sy: e.clientY, ox: position.x, oy: position.y };
-        setDragging(true);
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    }, [isMaximized, position]);
-
-    const onTitlebarPointerMove = useCallback((e: React.PointerEvent) => {
-        if (!dragState.current || isMaximized) return;
-        const rect = windowRef.current?.getBoundingClientRect();
-        const topEdge = rect ? rect.top : 33;
-        const minY = position.y + (33 - topEdge);
-        const maxY = window.innerHeight / 2 - 40;
-        const maxX = window.innerWidth / 2 - 40;
-        const minX = -(window.innerWidth / 2 - 40);
-        setPosition({
-            x: Math.min(maxX, Math.max(minX, dragState.current.ox + e.clientX - dragState.current.sx)),
-            y: Math.max(minY, Math.min(maxY, dragState.current.oy + e.clientY - dragState.current.sy)),
-        });
-    }, [isMaximized, position]);
-
-    const onTitlebarPointerUp = useCallback((e: React.PointerEvent) => {
-        dragState.current = null;
-        setDragging(false);
-        try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /**/ }
-    }, []);
-
-    const toggleMaximize = useCallback(() => setIsMaximized(v => !v), []);
-
-    const onTitlebarDblClick = useCallback((e: React.MouseEvent) => {
-        if ((e.target as HTMLElement).closest('.txed-btn')) return;
-        toggleMaximize();
-    }, [toggleMaximize]);
-
     // ── Document actions ─────────────────────────────────────────────────
-    const save = useCallback(() => {
+    const save = () => {
         if (!currentPath) { setPicker('save'); return; }
         writeFileFs(currentPath, content);
-        notifyFsChange();
         setSavedContent(content);
-    }, [currentPath, content]);
+    };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); return; }
@@ -328,12 +257,8 @@ export default function TextEditor({
         const finalName = name.includes('.') ? name : name + '.txt';
         // A localized name (e.g. "about.txt") maps to the key that is really stored ("sobre.txt")
         const finalPath = canonicalizePath([...dirPath, finalName]);
-        const key = finalPath[finalPath.length - 1];
-        const dirNode = getNodeAtPath(dirPath) as DirNode | null;
-        if (!dirNode || dirNode.type !== 'dir') return;
-        dirNode.children[key] = { type: 'file', content };
-        saveFileSystem();
-        notifyFsChange();
+        if (getNodeAtPath(dirPath)?.type !== 'dir') return;
+        writeFileFs(finalPath, content);
         setCurrentPath(finalPath);
         setFileName(finalName);
         setSavedContent(content);
@@ -349,36 +274,15 @@ export default function TextEditor({
         setCursorPos({ line: 1, col: 1 });
     };
 
-    // ── Window style ──────────────────────────────────────────────────────
-    // ── Window style — same pattern as generic_window ────────────────────
-    const windowStyle: React.CSSProperties = {
-        width: isMaximized ? undefined : 680,
-        height: isMaximized ? undefined : 520,
-        transform: isMaximized
-            ? 'translate(0, 0) scale(1)'
-            : `translate(${position.x}px, ${position.y}px) scale(${mounted ? 1 : 0.88})`,
-        opacity: mounted ? 1 : 0,
-        filter: mounted ? 'blur(0px)' : 'blur(10px)',
-        transition: dragging
-            ? 'none'
-            : 'transform 460ms cubic-bezier(0.16, 1, 0.3, 1), width 460ms cubic-bezier(0.16, 1, 0.3, 1), height 460ms cubic-bezier(0.16, 1, 0.3, 1), top 460ms cubic-bezier(0.16, 1, 0.3, 1), left 460ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 460ms cubic-bezier(0.16, 1, 0.3, 1), opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), filter 380ms cubic-bezier(0.16, 1, 0.3, 1)',
-    };
-
     return (
         <>
             <div
-                ref={windowRef}
-                className={`txed-win ${isMaximized ? 'txed-win--max' : ''}`}
-                style={windowStyle}
+                ref={frameRef}
+                className={`txed-win ${frameClass}`}
+                style={frameStyle}
             >
                 {/* ── Titlebar ── */}
-                <div
-                    className="txed-titlebar"
-                    onPointerDown={onTitlebarPointerDown}
-                    onPointerMove={onTitlebarPointerMove}
-                    onPointerUp={onTitlebarPointerUp}
-                    onDoubleClick={onTitlebarDblClick}
-                >
+                <div className="txed-titlebar" {...titlebarProps}>
                     {/* Left: Open / New */}
                     <div className="txed-titlebar-side">
                         <button type="button" className="txed-btn txed-btn--open"
@@ -401,19 +305,19 @@ export default function TextEditor({
 
                     {/* Right: actions + window controls */}
                     <div className="txed-titlebar-side txed-titlebar-side--right">
-                        <button type="button" className="txed-btn txed-btn--icon" aria-label={te.info}>
+                        <button type="button" className="txed-btn txed-btn--icon txed-btn--decorative" aria-label={te.info}>
                             <Info size={14} strokeWidth={2} />
                         </button>
-                        <button type="button" className="txed-btn txed-btn--icon" aria-label={te.menu}>
+                        <button type="button" className="txed-btn txed-btn--icon txed-btn--decorative" aria-label={te.menu}>
                             <Menu size={14} strokeWidth={2} />
                         </button>
                         <div className="txed-titlebar-divider" />
                         <button type="button" className="txed-btn txed-btn--icon"
-                            onClick={toggleMaximize} aria-label={te.fullscreen}>
+                            onClick={toggleMaximize} aria-label={isMaximized ? t.window.restore : t.window.fullscreen}>
                             <Square size={12} strokeWidth={2.2} />
                         </button>
                         <button type="button" className="txed-btn txed-btn--close"
-                            onClick={onClose} aria-label={te.close}>
+                            onClick={onClose} aria-label={t.window.close}>
                             <X size={13} strokeWidth={2.6} />
                         </button>
                     </div>
@@ -449,7 +353,6 @@ export default function TextEditor({
 
                     {/* Textarea */}
                     <textarea
-                        ref={textareaRef}
                         className="txed-textarea"
                         value={content}
                         onChange={e => { setContent(e.target.value); updateCursor(e.target); }}
@@ -482,11 +385,13 @@ export default function TextEditor({
             </div>
 
             {/* ── File picker dialog ── */}
-            {picker === 'open' && (
-                <FilePicker mode="open" onConfirm={handleOpenConfirm} onCancel={() => setPicker(null)} />
-            )}
-            {picker === 'save' && (
-                <FilePicker mode="save" defaultName={fileName} onConfirm={handleSaveAsConfirm} onCancel={() => setPicker(null)} />
+            {picker && (
+                <FilePicker
+                    mode={picker}
+                    defaultName={fileName}
+                    onConfirm={picker === 'open' ? handleOpenConfirm : handleSaveAsConfirm}
+                    onCancel={() => setPicker(null)}
+                />
             )}
         </>
     );

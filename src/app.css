@@ -1,15 +1,13 @@
 .lock-screen {
     position: relative;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     background: rgba(8, 12, 20, 0.12);
     backdrop-filter: blur(18px);
-    /* backdrop-filter: blur(18px) saturate(1.25); */
-    /* -webkit-backdrop-filter: blur(18px) saturate(1.25); */
     transition: opacity 1s ease, filter 1.1s ease, transform 1.1s ease;
     isolation: isolate;
 }
@@ -42,13 +40,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding-bottom: 10rem;
+    padding-bottom: min(10rem, 15dvh);
     transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.7s ease, filter 0.7s ease;
 }
 
 .clock-panel {
     transform: translateY(0) scale(1);
-    ;
     opacity: 1;
     gap: 1rem;
 }
@@ -56,15 +53,13 @@
 .user-panel {
     transform: translateY(22vh) scale(0.7);
     opacity: 0;
-    /* filter: blur(12px); */
     pointer-events: none;
-    gap: 2rem;
+    gap: min(2rem, 4dvh);
 }
 
 .user-visible .clock-panel {
     transform: translateY(-22vh) scale(0.7);
     opacity: 0;
-    /* filter: blur(12px); */
 }
 
 .user-visible .user-panel {
@@ -96,7 +91,7 @@
 .pfp {
     background: url('/src/assets/pfp.png');
     background-size: cover;
-    width: 192px;
+    width: min(192px, 32dvh);
     aspect-ratio: 1/1;
     border-radius: 50%;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.28);
@@ -108,7 +103,8 @@
 }
 
 .fake-input {
-    width: 17rem;
+    width: min(17rem, 100vw - 2rem);
+    flex-shrink: 0;
     height: 2.5rem;
     border-radius: 0.5rem;
     background: rgba(255, 255, 255, 0.15);
@@ -154,10 +150,4 @@
     background: #fff;
     transform: scale(1);
     opacity: 1;
-}
-
-.gwin-titlebar,
-.nfterm-titlebar,
-.gterm-titlebar {
-    touch-action: none;
 }

@@ -1,5 +1,46 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
 
+:root {
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --topbar-h: 33px;
+    --dock-icon: 52px;
+    --dock-pad: 10px;
+    --dock-gap: 8px;
+    --dock-h: calc(var(--dock-icon) + 2 * var(--dock-pad) + 2px);
+    --win-gap: 8px;
+
+    /* Free strip under maximized windows for the button that calls the dock. */
+    --dock-toggle-space: 0px;
+
+    /* Space for windows: below the top bar and above the dock. */
+    --work-area-h: calc(100dvh - var(--topbar-h) - var(--dock-h) - var(--dock-gap) - 2 * var(--win-gap));
+    --maximized-h: calc(100dvh - var(--topbar-h) - var(--dock-toggle-space));
+}
+
+@media (max-width: 640px), (hover: none) {
+    :root {
+        --dock-toggle-space: 48px;
+    }
+}
+
+@media (max-width: 640px) {
+    :root {
+        --dock-pad: 8px;
+        --win-gap: 6px;
+    }
+}
+
+/* Short screens (phones in landscape): smaller dock, more room for windows. */
+@media (max-height: 500px) {
+    :root {
+        --dock-icon: 38px;
+        --dock-pad: 4px;
+        --dock-gap: 4px;
+        --win-gap: 4px;
+    }
+}
+
 * {
     margin: 0;
     padding: 0;
@@ -11,9 +52,8 @@
 html,
 body,
 #root {
-    min-height: 100vh;
+    height: 100dvh;
     width: 100%;
-    margin: 0;
     overflow: hidden;
     touch-action: none;
     overscroll-behavior: none;
@@ -37,10 +77,6 @@ body,
 
 #gradient.gradient-fading {
     animation: gradientFadeOut 0.9s ease forwards;
-}
-
-body.desktop-exit {
-    overflow: hidden;
 }
 
 body.desktop-exit .topBar,
@@ -67,23 +103,12 @@ body.desktop-exit .dock-apps {
 }
 
 body {
-
-    min-height: 100vh;
-    margin: 0;
-    /* background:
-    radial-gradient(60% 55% at 82% 12%, rgba(233, 225, 205, 0.5) 0%, rgba(233, 225, 205, 0) 60%),
-    radial-gradient(75% 65% at 78% 55%, rgba(146, 119, 86, 0.55) 0%, rgba(146, 119, 86, 0) 65%),
-    radial-gradient(90% 80% at 12% 85%, rgba(70, 103, 91, 0.6) 0%, rgba(70, 103, 91, 0) 60%),
-    radial-gradient(120% 100% at 50% 60%, #2a3a45 0%, #1a1c30 65%),
-    linear-gradient(160deg, #1a1c30 0%, #1a1c30 20%, #46675b 55%, #1a1c30 100%);
-
-  background-blend-mode: screen, screen, screen, normal, normal; */
-
     background-color: #1f1f1f;
+}
 
-    width: 100vw;
-    height: 100vh;
-
+.workstation {
+    position: relative;
+    height: 100dvh;
     overflow: hidden;
 }
 
@@ -96,12 +121,6 @@ body {
         linear-gradient(160deg, #1a1c30 0%, #1a1c30 20%, #46675b 55%, #1a1c30 100%);
 
     background-blend-mode: screen, screen, screen, normal, normal;
-}
-
-.inactive {
-    opacity: 0;
-    display: none !important;
-    pointer-events: none;
 }
 
 @keyframes fadeIn {
@@ -130,11 +149,9 @@ body {
 @keyframes uiExit {
     0% {
         opacity: 1;
-        /* transform: translateY(0); */
     }
 
     100% {
         opacity: 0;
-        /* transform: translateY(-12px); */
     }
 }

@@ -3,36 +3,13 @@
    ═══════════════════════════════════════════════ */
 
 .naut-win {
-    position: relative;
-    width: 860px;
-    height: 540px;
-    max-width: calc(100vw - 20px);
-    max-height: calc(100vh - 60px);
-    border-radius: 12px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
+    --win-w: 860px;
+    --win-h: 540px;
     background: #1c1c1f;
     color: #e8e8e8;
     font-family: -apple-system, "Cantarell", "Inter", sans-serif;
     font-size: 13px;
-    box-shadow:
-        0 32px 72px rgba(0, 0, 0, 0.65),
-        0 2px 0 rgba(255, 255, 255, 0.05) inset,
-        0 0 0 1px rgba(255, 255, 255, 0.08);
-    will-change: transform, opacity, filter, border-radius;
     user-select: none;
-}
-
-.naut-win--max {
-    width: 100vw !important;
-    height: calc(100vh - 33px) !important;
-    max-width: 100vw !important;
-    max-height: calc(100vh - 33px) !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    display: flex;
-    flex-direction: column;
 }
 
 /* ── Titlebar ─────────────────────────────────────────────── */
@@ -43,11 +20,8 @@
     padding: 0 8px;
     background: #222226;
     border-bottom: 1px solid rgba(255,255,255,0.07);
-    cursor: grab;
-    flex-shrink: 0;
     gap: 4px;
 }
-.naut-titlebar:active { cursor: grabbing; }
 
 .naut-titlebar-side {
     display: flex;
@@ -164,6 +138,7 @@
 
 /* ── Body ─────────────────────────────────────────────────── */
 .naut-body {
+    position: relative; /* anchors the mobile sidebar */
     display: flex;
     flex: 1;
     min-height: 0;
@@ -363,7 +338,7 @@
 /* ── Context menu ──────────────────────────────────────────── */
 .naut-ctx {
     position: fixed;
-    z-index: 9999;
+    z-index: 20001; /* above the dock and the top bar */
     background: #2c2c32;
     border: 1px solid rgba(255,255,255,0.11);
     border-radius: 11px;
@@ -406,16 +381,9 @@
 
 /* ══ RESPONSIVE / MOBILE ═══════════════════════════════════ */
 @media (max-width: 640px) {
-    .naut-win {
-        width: calc(100vw - 12px) ;
-        height: calc(90vh - 100px) ;
-    }
-
     .naut-sidebar {
         position: absolute;
-        top: 46px;
-        left: 0;
-        bottom: 26px;
+        inset: 0 auto 0 0;
         z-index: 20;
         width: 200px;
         box-shadow: 4px 0 20px rgba(0,0,0,0.5);
@@ -428,9 +396,11 @@
         pointer-events: none;
     }
 
-    .naut-breadcrumb-btn { max-width: 68px; font-size: 12px; }
+    /* Only the current folder fits next to the buttons. */
+    .naut-breadcrumb-seg:not(:last-child),
+    .naut-breadcrumb-sep,
+    .naut-titlebar-divider { display: none; }
     .naut-entry--grid { width: 78px; }
 
     .naut-titlebar { padding: 0 4px; gap: 2px; }
 }
-

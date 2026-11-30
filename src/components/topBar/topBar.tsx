@@ -2,14 +2,8 @@ import { Power, Gauge, Volume2, Bluetooth, Thermometer, MemoryStick, Gpu, Networ
 import { useEffect, useState, useRef } from 'react';
 import { useI18n } from '../../i18n/useI18n';
 import type { Lang } from '../../i18n/lang';
+import { formatTime, useNow } from '../../hooks/useNow';
 import './topBar.css';
-
-const formatTime = (date: Date) => {
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-
-    return `${hours}:${minutes}`;
-};
 
 // Input-source indicator, styled after the GNOME top bar menu.
 function LanguageMenu() {
@@ -79,8 +73,6 @@ function LanguageMenu() {
                             <span className="topBar-lang-code">{option.code}</span>
                         </button>
                     ))}
-
-                    
                 </div>
             )}
         </div>
@@ -110,23 +102,13 @@ function useDriftingValue(initial: number, min: number, max: number, maxStep: nu
     return value;
 }
 
-function TopBar({ onPowerOff }: { onPowerOff?: () => void }) {
+function TopBar({ onPowerOff }: { onPowerOff: () => void }) {
     const { t } = useI18n();
-    const [now, setNow] = useState<Date>(new Date());
+    const now = useNow();
 
     const memory = useDriftingValue(42, 30, 60, 6);
     const temperature = useDriftingValue(38, 34, 46, 2);
     const gpu = useDriftingValue(20, 8, 35, 5);
-
-    useEffect(() => {
-        const updateNow = () => setNow(new Date());
-
-        updateNow();
-
-        const intervalId = window.setInterval(updateNow, 1000);
-
-        return () => window.clearInterval(intervalId);
-    }, []);
 
     return (
         <div className="topBar">
@@ -158,13 +140,13 @@ function TopBar({ onPowerOff }: { onPowerOff?: () => void }) {
                 <LanguageMenu />
                 <div
                     className="topBar-sys-icons"
-                    onClick={() => onPowerOff ? onPowerOff() : window.triggerDesktopExit?.()}
+                    onClick={onPowerOff}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            onPowerOff ? onPowerOff() : window.triggerDesktopExit?.();
+                            onPowerOff();
                         }
                     }}
                 >

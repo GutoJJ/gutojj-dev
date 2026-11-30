@@ -1,17 +1,17 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { SquarePlus, LayoutGrid, Menu, X } from 'lucide-react';
+import type { AppId } from '../dock/dock';
+import { useWindowFrame } from '../generic_window/useWindowFrame';
 import './terminal.css';
 import {
     USER,
-    fileSystem,
-    saveFileSystem,
     normalizePath,
     getNodeAtPath,
     parseAbsolutePath,
     pathToString,
     pathToDisplayString,
     displayName,
-    notifyFsChange,
+    commitFsChange,
 } from '../../fileSystemStore';
 import { useI18n } from '../../i18n/useI18n';
 import type { Lang } from '../../i18n/lang';
@@ -96,12 +96,8 @@ function runCommand(
         print: (c: React.ReactNode, kind?: Line['kind']) => void;
         clear: () => void;
         history: string[];
-        onOpenBrave?: () => void;
-        onOpenDiscord?: () => void;
-        onOpenPostman?: () => void;
-        onOpenCortex?: () => void;
-        onOpenNautilus?: () => void;
-        onOpenTextEditor?: (filePath: string[], fileName: string, content: string) => void;
+        onOpenApp: (app: AppId) => void;
+        onOpenTextEditor: (filePath: string[], fileName: string, content: string) => void;
         onClose?: () => void;
     },
 ) {
@@ -113,14 +109,14 @@ function runCommand(
     const t = dict.terminal;
 
     const openLink = (url: string) => {
-        if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
+        window.open(url, '_blank', 'noopener,noreferrer');
     };
 
     switch (cmd) {
         case 'help':
             t.help.forEach((l) =>
                 helpers.print(
-                    <pre className="nfterm-help-line" style={{ margin: 0 }}>
+                    <pre className="nfterm-help-line">
                         {l}
                     </pre>,
                 ),
@@ -230,8 +226,7 @@ function runCommand(
                 
                 // Cria o arquivo no sistema
                 parentNode.children[fileName] = { type: 'file', content: '' };
-                saveFileSystem();
-                notifyFsChange();
+                commitFsChange();
             }
             
             // Abre o editor
@@ -239,7 +234,7 @@ function runCommand(
             if (fileNode && fileNode.type === 'file') {
                 helpers.print(t.editor.opening(arg));
                 const realName = targetParts[targetParts.length - 1];
-                helpers.onOpenTextEditor?.(
+                helpers.onOpenTextEditor(
                     targetParts,
                     displayName(targetParts.slice(0, -1), realName, lang),
                     fileNode.content,
@@ -265,8 +260,7 @@ function runCommand(
                 return;
             }
             parentNode.children[dirName] = { type: 'dir', children: {} };
-            saveFileSystem();
-            notifyFsChange();
+            commitFsChange();
             helpers.print(t.mkdir.created(arg));
             return;
         }
@@ -293,8 +287,7 @@ function runCommand(
                 return;
             }
             delete parentNode.children[dirName];
-            saveFileSystem();
-            notifyFsChange();
+            commitFsChange();
             helpers.print(t.rmdir.removed(arg));
             return;
         }
@@ -313,8 +306,7 @@ function runCommand(
             }
             if (!parentNode.children[fileName]) {
                 parentNode.children[fileName] = { type: 'file', content: '' };
-                saveFileSystem();
-                notifyFsChange();
+                commitFsChange();
                 helpers.print(t.touch.created(arg));
             } else {
                 helpers.print(t.touch.updated(arg));
@@ -346,8 +338,7 @@ function runCommand(
                 return;
             }
             delete parentNode.children[name];
-            saveFileSystem();
-            notifyFsChange();
+            commitFsChange();
             helpers.print(t.rm.removed(pathArg));
             return;
         }
@@ -369,24 +360,20 @@ function runCommand(
         case 'cv':
         case 'brave':
             helpers.print(t.openingResume);
-            helpers.onOpenBrave?.();
+            helpers.onOpenApp('brave');
             return;
         case 'discord':
             helpers.print(t.opening('Discord'));
-            helpers.onOpenDiscord?.();
-            return;
-        case 'postman':
-            helpers.print(t.opening('Postman'));
-            helpers.onOpenPostman?.();
+            helpers.onOpenApp('discord');
             return;
         case 'cortex':
             helpers.print(t.opening('Cortex'));
-            helpers.onOpenCortex?.();
+            helpers.onOpenApp('cortex');
             return;
         case 'nautilus':
         case 'files':
             helpers.print(t.opening(dict.dock.files));
-            helpers.onOpenNautilus?.();
+            helpers.onOpenApp('nautilus');
             return;
         case 'github':
             helpers.print(t.opening('github.com/gutojj'));
@@ -420,43 +407,18 @@ function runCommand(
     }
 }
 
-interface NeofetchTerminalProps {
-    host?: string;
-    cwd?: string;
-    onOpenBrave?: () => void;
-    onOpenDiscord?: () => void;
-    onOpenPostman?: () => void;
-    onOpenCortex?: () => void;
-    onOpenNautilus?: () => void;
-    onOpenTextEditor?: (filePath: string[], fileName: string, content: string) => void;
+interface TerminalProps {
+    onOpenApp: (app: AppId) => void;
+    onOpenTextEditor: (filePath: string[], fileName: string, content: string) => void;
     onClose?: () => void;
-    allowFullscreen?: boolean;
-    onMaximizeChange?: (isMaximized: boolean) => void;
 }
 
-function NeofetchTerminal({
-    host = HOST,
-    cwd: initialCwd = '~',
-    onOpenBrave,
-    onOpenPostman,
-    onOpenDiscord,
-    onOpenCortex,
-    onOpenNautilus,
-    onOpenTextEditor,
-    onClose,
-    allowFullscreen = false,
-    onMaximizeChange,
-}: NeofetchTerminalProps) {
+function Terminal({ onOpenApp, onOpenTextEditor, onClose }: TerminalProps) {
     const { t, lang } = useI18n();
     // `cwd` always holds the real path; `displayCwd` is what the prompt and title show.
-    const [cwd, setCwd] = useState(initialCwd);
+    const [cwd, setCwd] = useState('~');
     const displayCwd = pathToDisplayString(parseAbsolutePath(cwd), lang);
-    const [position, setPosition] = useState({ x: 0, y: 0 });
-    const [mounted, setMounted] = useState(false);
-    const [dragging, setDragging] = useState(false);
-    const [isMaximized, setIsMaximized] = useState(false);
-    const windowRef = useRef<HTMLDivElement | null>(null);
-    const dragState = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+    const { frameRef, frameClass, frameStyle, titlebarProps } = useWindowFrame({ allowMaximize: false });
 
     const [lines, setLines] = useState<Line[]>([]);
     const [input, setInput] = useState('');
@@ -473,54 +435,14 @@ function NeofetchTerminal({
     const clear = useCallback(() => setLines([]), []);
 
     useEffect(() => {
-        const id = requestAnimationFrame(() => setMounted(true));
-        return () => cancelAnimationFrame(id);
-    }, []);
-
-    useEffect(() => {
         if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }, [lines]);
 
-    const onMaximizeChangeRef = useRef(onMaximizeChange);
-    useEffect(() => { onMaximizeChangeRef.current = onMaximizeChange; });
-    useEffect(() => { onMaximizeChangeRef.current?.(isMaximized); }, [isMaximized]);
-
-    const handleDoubleClick = useCallback((e: React.MouseEvent) => {
-        if (!allowFullscreen || (e.target as HTMLElement).closest('.nfterm-btn')) return;
-        setIsMaximized((prev) => !prev);
-    }, [allowFullscreen]);
-
-    const handlePointerDown = useCallback((e: React.PointerEvent) => {
-        if (isMaximized || (e.target as HTMLElement).closest('.nfterm-btn')) return;
-        dragState.current = { startX: e.clientX, startY: e.clientY, originX: position.x, originY: position.y };
-        setDragging(true);
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    }, [position, isMaximized]);
-
-    const handlePointerMove = useCallback((e: React.PointerEvent) => {
-        if (!dragState.current || isMaximized) return;
-        const rect = windowRef.current?.getBoundingClientRect();
-        const currentTop = rect ? rect.top : 33;
-        const minY = position.y + (33 - currentTop);
-        const maxY = window.innerHeight / 2 - 40;
-        const maxX = window.innerWidth / 2 - 40;
-        const minX = -(window.innerWidth / 2 - 40);
-        const newX = dragState.current.originX + (e.clientX - dragState.current.startX);
-        const newY = dragState.current.originY + (e.clientY - dragState.current.startY);
-        setPosition({ x: Math.min(maxX, Math.max(minX, newX)), y: Math.max(minY, Math.min(maxY, newY)) });
-    }, [isMaximized, position]);
-
-    const handlePointerUp = useCallback((e: React.PointerEvent) => {
-        dragState.current = null;
-        setDragging(false);
-        try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-    }, []);
-
-    const executeCurrentInput = useCallback(() => {
+    const executeCurrentInput = () => {
         const cmdLine = input;
         print(
             <span>
-                <span className="nfterm-prompt">{USER}@{host}</span>
+                <span className="nfterm-prompt">{USER}@{HOST}</span>
                 <span className="nfterm-colon">:</span>
                 <span className="nfterm-path">{displayCwd}</span>
                 <span className="nfterm-dollar">$ </span>
@@ -532,15 +454,14 @@ function NeofetchTerminal({
         setHistoryIndex(null);
         runCommand(cmdLine, cwd, setCwd, {
             t, lang, print, clear, history: historyRef.current,
-            onOpenBrave, onOpenDiscord, onOpenPostman, onOpenCortex, onOpenNautilus, onOpenTextEditor, onClose,
+            onOpenApp, onOpenTextEditor, onClose,
         });
         setInput('');
-    }, [input, host, cwd, displayCwd, t, lang, setCwd, print, clear, onOpenBrave, onOpenDiscord, onOpenPostman, onOpenCortex, onOpenNautilus, onClose]);
+    };
 
     const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); executeCurrentInput(); };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') { e.preventDefault(); executeCurrentInput(); return; }
         if (e.key === 'ArrowUp') {
             e.preventDefault();
             const hist = historyRef.current;
@@ -558,39 +479,21 @@ function NeofetchTerminal({
         }
     };
 
-    // keep fileSystem ref so the FS module var is always the shared one
-    void fileSystem;
-
     return (
         <div
-            ref={windowRef}
-            className={`nfterm-window ${isMaximized ? 'maximized' : ''}`}
-            style={{
-                transform: isMaximized
-                    ? 'none'
-                    : `translate(${position.x}px, ${position.y}px) scale(${mounted ? 1 : 0.88})`,
-                opacity: mounted ? 1 : 0,
-                filter: mounted ? 'blur(0px)' : 'blur(10px)',
-                transition: dragging
-                    ? 'none'
-                    : 'transform 460ms cubic-bezier(0.16, 1, 0.3, 1), width 460ms cubic-bezier(0.16, 1, 0.3, 1), height 460ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 460ms cubic-bezier(0.16, 1, 0.3, 1), opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), filter 380ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
+            ref={frameRef}
+            className={`nfterm-window ${frameClass}`}
+            style={frameStyle}
             onClick={() => inputRef.current?.focus()}
         >
-            <div
-                className="nfterm-titlebar"
-                onDoubleClick={handleDoubleClick}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-            >
+            <div className="nfterm-titlebar" {...titlebarProps}>
                 <div className="nfterm-titlebar-left">
                     <button type="button" className="nfterm-btn nfterm-btn-icon" aria-label={t.window.newTab}>
                         <SquarePlus size={15} strokeWidth={2.4} />
                     </button>
                 </div>
                 <div className="nfterm-titlebar-center">
-                    <span className="nfterm-title">{USER}@{host}:{displayCwd}</span>
+                    <span className="nfterm-title">{USER}@{HOST}:{displayCwd}</span>
                     <span className="nfterm-subtitle">{displayCwd}</span>
                 </div>
                 <div className="nfterm-titlebar-right">
@@ -613,7 +516,7 @@ function NeofetchTerminal({
                     </div>
                 ))}
                 <form onSubmit={handleSubmit} className="nfterm-inputrow">
-                    <span className="nfterm-prompt">{USER}@{host}</span>
+                    <span className="nfterm-prompt">{USER}@{HOST}</span>
                     <span className="nfterm-colon">:</span>
                     <span className="nfterm-path">{displayCwd}</span>
                     <span className="nfterm-dollar">$</span>
@@ -634,4 +537,4 @@ function NeofetchTerminal({
     );
 }
 
-export default NeofetchTerminal;
+export default Terminal;

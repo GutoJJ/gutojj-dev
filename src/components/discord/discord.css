@@ -36,10 +36,6 @@
     box-sizing: border-box;
 }
 
-.psc-avatar-icon {
-    color: #6b7480;
-}
-
 .psc-status-dot {
     position: absolute;
     right: 0;
@@ -163,21 +159,7 @@
     width: 26px;
     height: 26px;
     border-radius: 7px;
-    background-color: #35393f;
-    background-size: cover;
-    background-position: center;
-}
-
-.psc-collection-placeholder {
     background: repeating-linear-gradient(45deg, #2f333b, #2f333b 4px, #35393f 4px, #35393f 8px);
-}
-
-.psc-collection-more {
-    font-size: 11px;
-    color: #949ba4;
-    background: #35393f;
-    border-radius: 7px;
-    padding: 5px 7px;
 }
 
 .psc-list {
@@ -221,16 +203,6 @@
 
 .psc-chevron {
     color: #6b7480;
-}
-
-.psc-badge-new {
-    font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: #fff;
-    background: #e5484d;
-    padding: 2px 6px;
-    border-radius: 999px;
 }
 
 @media (prefers-reduced-motion: reduce) {

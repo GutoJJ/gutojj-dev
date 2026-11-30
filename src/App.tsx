@@ -1,69 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
-import Teste from './components/workstation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Workstation from './components/workstation';
 import './app.css';
 import { Eye } from 'lucide-react';
+import { DESKTOP_EXIT_EVENT } from './desktopExit';
+import { formatTime, useNow } from './hooks/useNow';
 import { useI18n } from './i18n/useI18n';
 
+type Screen = 'clock' | 'user';
+
 const PASSWORD_LENGTH = 11;
+const SWIPE_DISTANCE = 40;
+const IS_TOUCH_DEVICE = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 
 function App() {
   const { t } = useI18n();
-  const [time, setTime] = useState<string>('');
-  const [date, setDate] = useState<string>('');
-  const [screen, setScreen] = useState<'clock' | 'user'>('clock');
+  const now = useNow();
+  const [screen, setScreen] = useState<Screen>('clock');
   const [typedBalls, setTypedBalls] = useState<number>(0);
   const [isTyping, setIsTyping] = useState<boolean>(false);
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
-  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
+  const [isLocking, setIsLocking] = useState<boolean>(false);
   const dragStartY = useRef<number | null>(null);
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
 
-  useEffect(() => {
-    // Detecta se o dispositivo tem suporte a toque
-    const hasTouch = typeof window !== 'undefined' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
-    setIsTouchDevice(Boolean(hasTouch));
-  }, []);
+  const isPasswordComplete = typedBalls >= PASSWORD_LENGTH;
+  const isTransitioning = isLocking || isPasswordComplete;
 
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      setTime(`${hours}:${minutes}`);
-      setDate(t.dates.long(now.getDay(), now.getDate(), now.getMonth()));
-    };
+  const goToScreen = useCallback((next: Screen) => {
+    if (next === screen) return;
+    setScreen(next);
+    setIsTyping(false);
+    setTypedBalls(0);
+  }, [screen]);
 
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-
-    return () => clearInterval(interval);
-  }, [t]);
-
-  const startTyping = () => {
+  const startTyping = useCallback(() => {
     if (isUnlocked || isTransitioning || isTyping) return;
     setIsTyping(true);
     setTypedBalls(0);
-  };
-
-  useEffect(() => {
-    if (screen !== 'user') {
-      setIsTyping(false);
-      setTypedBalls(0);
-      return;
-    }
-
-    setTypedBalls(0);
-    setIsTyping(false);
-  }, [screen]);
+  }, [isUnlocked, isTransitioning, isTyping]);
 
   useEffect(() => {
     const handleWheel = (event: WheelEvent) => {
       if (isUnlocked || isTransitioning) return;
 
       if (event.deltaY < 0) {
-        setScreen('user');
+        goToScreen('user');
       } else if (event.deltaY > 0) {
-        setScreen('clock');
+        goToScreen('clock');
       }
     };
 
@@ -71,20 +53,13 @@ function App() {
       if (isUnlocked || isTransitioning) return;
 
       if (event.key === 'Escape' || event.key === 'Backspace') {
-        setScreen('clock');
+        goToScreen('clock');
         return;
       }
 
-      if (event.key === 'Enter' && screen === 'clock') {
-        setScreen('user');
-      }
-
-      if ((event.key === 'Enter' || event.code === 'Space' || event.key === ' ') && screen === 'user' && !isTyping) {
-        startTyping();
-      }
-
-      if ((event.code === 'Space' || event.key === ' ') && screen === 'clock') {
-        setScreen('user');
+      if (event.key === 'Enter' || event.key === ' ') {
+        if (screen === 'clock') goToScreen('user');
+        else startTyping();
       }
     };
 
@@ -95,7 +70,7 @@ function App() {
       window.removeEventListener('wheel', handleWheel);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isUnlocked, isTransitioning, screen, isTyping]);
+  }, [isUnlocked, isTransitioning, screen, goToScreen, startTyping]);
 
   useEffect(() => {
     if (!isTyping) return;
@@ -116,12 +91,11 @@ function App() {
   }, [isTyping]);
 
   useEffect(() => {
-    if (typedBalls < PASSWORD_LENGTH) return;
+    if (!isPasswordComplete) return;
 
-    setIsTransitioning(true);
     const timeout = setTimeout(() => setIsUnlocked(true), 950);
     return () => clearTimeout(timeout);
-  }, [typedBalls]);
+  }, [isPasswordComplete]);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     dragStartY.current = event.clientY;
@@ -131,8 +105,8 @@ function App() {
     if (dragStartY.current === null || isUnlocked || isTransitioning) return;
 
     const deltaY = event.clientY - dragStartY.current;
-    if (Math.abs(deltaY) > 40) {
-      setScreen(deltaY < 0 ? 'user' : 'clock');
+    if (Math.abs(deltaY) > SWIPE_DISTANCE) {
+      goToScreen(deltaY < 0 ? 'user' : 'clock');
       dragStartY.current = null;
     }
   };
@@ -141,16 +115,8 @@ function App() {
     dragStartY.current = null;
   };
 
-  const handleTap = (event: React.SyntheticEvent<HTMLDivElement>) => {
-    if (isUnlocked || isTransitioning) return;
-
-    if (screen === 'clock') {
-      setScreen('user');
-      return;
-    }
-
-    const target = (event.target as HTMLElement) ?? null;
-    if (target && target.closest('button, input, .fake-input')) return;
+  const handleTap = () => {
+    if (!isUnlocked && !isTransitioning) goToScreen('user');
   };
 
   useEffect(() => {
@@ -158,73 +124,46 @@ function App() {
       setIsTyping(false);
       setTypedBalls(0);
       setScreen('clock');
-      setIsTransitioning(true);
+      setIsLocking(true);
 
       window.setTimeout(() => {
         setIsUnlocked(false);
-        setIsTransitioning(false);
+        setIsLocking(false);
         document.body.classList.remove('desktop-exit');
-        const gradient = document.getElementById('gradient');
-        gradient?.classList.remove('gradient-fading');
+        document.getElementById('gradient')?.classList.remove('gradient-fading');
       }, 620);
     };
 
-    window.addEventListener('desktop-exit', handleDesktopExit);
+    window.addEventListener(DESKTOP_EXIT_EVENT, handleDesktopExit);
 
     return () => {
-      window.removeEventListener('desktop-exit', handleDesktopExit);
+      window.removeEventListener(DESKTOP_EXIT_EVENT, handleDesktopExit);
     };
   }, []);
 
-  const desktopHandlers = !isTouchDevice ? { onClick: handleTap } : {};
-
-  // Fallback para dispositivos que não disparam PointerEvents corretamente
-  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    dragStartY.current = event.touches[0]?.clientY ?? null;
-  };
-
-  const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (dragStartY.current === null || isUnlocked || isTransitioning) return;
-
-    const deltaY = event.touches[0]?.clientY - dragStartY.current;
-    if (Math.abs(deltaY) > 40) {
-      setScreen(deltaY < 0 ? 'user' : 'clock');
-      dragStartY.current = null;
-    }
-  };
-
-  const handleTouchEnd = () => {
-    dragStartY.current = null;
-  };
-
-  // Handlers agrupados para spread condicional
-  const mobileHandlers = isTouchDevice
+  const swipeHandlers = IS_TOUCH_DEVICE
     ? {
-      onPointerDown: handlePointerDown,
-      onPointerMove: handlePointerMove,
-      onPointerUp: handlePointerUp,
-      onPointerLeave: handlePointerUp,
-      onTouchStart: handleTouchStart,
-      onTouchMove: handleTouchMove,
-      onTouchEnd: handleTouchEnd,
-      onClick: handleTap,
-    }
+        onPointerDown: handlePointerDown,
+        onPointerMove: handlePointerMove,
+        onPointerUp: handlePointerUp,
+        onPointerLeave: handlePointerUp,
+      }
     : {};
 
   if (isUnlocked) {
-    return <Teste />;
+    return <Workstation />;
   }
 
   return (
     <div className={`lock-screen ${isTransitioning ? 'unlocking' : ''}`}>
       <div
-        className={`screen-stage ${screen === 'user' ? 'user-visible' : ''} ${isTouchDevice ? 'touch-enabled' : ''}`}
-        {...mobileHandlers}
-        {...desktopHandlers}
+        className={`screen-stage ${screen === 'user' ? 'user-visible' : ''} ${IS_TOUCH_DEVICE ? 'touch-enabled' : ''}`}
+        onClick={handleTap}
+        {...swipeHandlers}
       >
         <div className="clock-panel">
-          <div className="time">{time}</div>
-          <div className="date">{date}</div>
+          <div className="time">{formatTime(now)}</div>
+          <div className="date">{t.dates.long(now.getDay(), now.getDate(), now.getMonth())}</div>
         </div>
 
         <div className="user-panel">

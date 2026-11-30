@@ -48,6 +48,8 @@ const API: { endpoint: string | null; sessionId: string } = {
 };
 
 const ACCEPT = ".md,.pdf";
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MODEL_NAME = "Gemini Flash Lite";
 
 const isMarkdownFile = (file: File) => file.type === "text/markdown" || file.name.endsWith(".md");
 const isPdfFile = (file: File) => file.type === "application/pdf" || file.name.endsWith(".pdf");
@@ -213,6 +215,18 @@ function md(src: string): ReactNode {
         const lines = normalized.split(/\n/);
         let cursor = 0;
 
+        // Consumes the next lines that start with `prefix` and returns them without it.
+        const takePrefixed = (prefix: RegExp): string[] => {
+            const items: string[] = [];
+            while (cursor < lines.length) {
+                const line = lines[cursor].trim();
+                if (!line || !prefix.test(line)) break;
+                items.push(line.replace(prefix, ""));
+                cursor += 1;
+            }
+            return items;
+        };
+
         while (cursor < lines.length) {
             const current = lines[cursor]?.trim();
             if (!current) {
@@ -222,17 +236,10 @@ function md(src: string): ReactNode {
 
             const headingMatch = current.match(/^(#{1,4})\s+(.*)$/);
             if (headingMatch) {
-                const level = headingMatch[1].length;
-                const content = headingMatch[2].trim();
-                if (level === 1) {
-                    output.push(<h1 key={`h1-${outerIndex}-${cursor}`}>{renderInlineMarkdown(content)}</h1>);
-                } else if (level === 2) {
-                    output.push(<h2 key={`h2-${outerIndex}-${cursor}`}>{renderInlineMarkdown(content)}</h2>);
-                } else if (level === 3) {
-                    output.push(<h3 key={`h3-${outerIndex}-${cursor}`}>{renderInlineMarkdown(content)}</h3>);
-                } else {
-                    output.push(<h4 key={`h4-${outerIndex}-${cursor}`}>{renderInlineMarkdown(content)}</h4>);
-                }
+                const Heading = `h${headingMatch[1].length}` as "h1" | "h2" | "h3" | "h4";
+                output.push(
+                    <Heading key={`heading-${outerIndex}-${cursor}`}>{renderInlineMarkdown(headingMatch[2].trim())}</Heading>
+                );
                 cursor += 1;
                 continue;
             }
@@ -244,13 +251,7 @@ function md(src: string): ReactNode {
             }
 
             if (/^[-*]\s+/.test(current)) {
-                const items: string[] = [];
-                while (cursor < lines.length) {
-                    const item = lines[cursor]?.trim();
-                    if (!item || !/^[-*]\s+/.test(item)) break;
-                    items.push(item.replace(/^[-*]\s+/, ""));
-                    cursor += 1;
-                }
+                const items = takePrefixed(/^[-*]\s+/);
                 output.push(
                     <ul key={`ul-${outerIndex}-${cursor}`}>
                         {items.map((item, itemIndex) => (
@@ -264,13 +265,7 @@ function md(src: string): ReactNode {
             }
 
             if (/^\d+\.\s+/.test(current)) {
-                const items: string[] = [];
-                while (cursor < lines.length) {
-                    const item = lines[cursor]?.trim();
-                    if (!item || !/^\d+\.\s+/.test(item)) break;
-                    items.push(item.replace(/^\d+\.\s+/, ""));
-                    cursor += 1;
-                }
+                const items = takePrefixed(/^\d+\.\s+/);
                 output.push(
                     <ol key={`ol-${outerIndex}-${cursor}`}>
                         {items.map((item, itemIndex) => (
@@ -284,13 +279,7 @@ function md(src: string): ReactNode {
             }
 
             if (/^>\s?/.test(current)) {
-                const quoteLines: string[] = [];
-                while (cursor < lines.length) {
-                    const item = lines[cursor]?.trim();
-                    if (!item || !/^>\s?/.test(item)) break;
-                    quoteLines.push(item.replace(/^>\s?/, ""));
-                    cursor += 1;
-                }
+                const quoteLines = takePrefixed(/^>\s?/);
                 output.push(
                     <blockquote key={`blockquote-${outerIndex}-${cursor}`}>
                         {quoteLines.map((item, itemIndex) => (
@@ -329,6 +318,14 @@ function md(src: string): ReactNode {
 }
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Pause after each character of a reply: longer at line breaks and sentence ends. */
+const typingDelay = (char: string): number => {
+    const base = 1 + Math.random() * 4;
+    if (char === "\n") return base + 6;
+    return ".!?".includes(char) ? base + 8 : base;
+};
+
 const copyTextToClipboard = async (text: string) => {
     if (!text) return false;
 
@@ -340,7 +337,7 @@ const copyTextToClipboard = async (text: string) => {
             await navigator.clipboard.writeText(text);
             return true;
         }
-    } catch (err) {
+    } catch {
        // Se falhar, vamos tentar o fallback abaixo
     }
 
@@ -357,12 +354,11 @@ const copyTextToClipboard = async (text: string) => {
     textarea.select();
 
     try {
-        const successful = document.execCommand("copy");
-        document.body.removeChild(textarea);
-        return successful;
-    } catch (err) {
-        document.body.removeChild(textarea);
+        return document.execCommand("copy");
+    } catch {
         return false;
+    } finally {
+        textarea.remove();
     }
 };
 const fmtSize = (b: number): string =>
@@ -388,10 +384,10 @@ async function callAPI(payload: ChatPayload, t: Dictionary): Promise<string> {
         });
     } catch (error) {
         const message = error instanceof Error ? error.message : errors.connect;
-        throw new Error(message);
+        throw new Error(message, { cause: error });
     }
 
-    let data: any = {};
+    let data: string | { reply?: string; message?: string; details?: unknown; error?: string } = {};
     const rawText = await res.text();
 
     if (rawText) {
@@ -403,7 +399,8 @@ async function callAPI(payload: ChatPayload, t: Dictionary): Promise<string> {
     }
 
     if (!res.ok) {
-        const normalized = typeof data?.details === "string" ? data.details : data?.error ?? res.statusText;
+        const body = typeof data === "string" ? {} : data;
+        const normalized = typeof body.details === "string" ? body.details : body.error ?? res.statusText;
         const friendlyMessage =
             normalized ===
             "[GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite:generateContent: [503 Service Unavailable] This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
@@ -420,14 +417,27 @@ async function callAPI(payload: ChatPayload, t: Dictionary): Promise<string> {
     return data.reply ?? data.message ?? errors.noReply;
 }
 
-function ChatWidget({ className = "" }: { className?: string }) {
+function AttachmentIcon({ type, size, className }: { type: string; size: number; className?: string }) {
+    const Icon = type === "application/pdf" ? FileText : FileCode;
+    return <Icon size={size} className={className} />;
+}
+
+function BotMeta() {
+    return (
+        <div className="chat-msg-meta">
+            <span className="chat-msg-author">Cortex</span>
+            <span className="chat-msg-badge">{MODEL_NAME}</span>
+        </div>
+    );
+}
+
+function ChatWidget() {
     const { t } = useI18n();
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [input, setInput] = useState("");
     const [attachments, setAttachments] = useState<Attachment[]>([]);
     const [sending, setSending] = useState(false);
     const [typing, setTyping] = useState(false);
-    const bottomRef = useRef<HTMLDivElement | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const fileRef = useRef<HTMLInputElement | null>(null);
     const messagesRef = useRef<HTMLDivElement | null>(null);
@@ -482,7 +492,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
             const isMd = isMarkdownFile(file);
             const isPdf = isPdfFile(file);
             if (!isMd && !isPdf) continue;
-            if (file.size > 10 * 1024 * 1024) continue;
+            if (file.size > MAX_FILE_SIZE) continue;
 
             list.push({
                 id: crypto.randomUUID(),
@@ -513,10 +523,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
 
             scrollBottom();
 
-            let d = 1 + Math.random() * 4;
-            if (full[i] === "\n") d += 6;
-            if (".!?".includes(full[i])) d += 8;
-            await delay(d);
+            await delay(typingDelay(full[i]));
         }
     };
 
@@ -546,9 +553,9 @@ function ChatWidget({ className = "" }: { className?: string }) {
 
         if (textareaRef.current) textareaRef.current.style.height = "auto";
 
-        let full = "";
+        let full: string;
         try {
-            full = await callAPI(payload, t)
+            full = await callAPI(payload, t);
         } catch (err) {
             const message = err instanceof Error ? err.message : t.cortex.errors.unexpected;
             full = t.cortex.errors.connection(message);
@@ -570,7 +577,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
     };
 
     return (
-        <div className={`chat-app ${className}`}>
+        <div className="chat-app">
             <main className="chat-messages" ref={messagesRef}>
                 {messages.length > 0 && (
                     <div className="chat-floating-actions">
@@ -595,7 +602,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                             <h2>{t.cortex.howCanIHelp}</h2>
                             <div className="chat-model-pill">
                                 <Zap size={12} className="chat-zap-blue" />
-                                <span>Gemini Flash Lite</span>
+                                <span>{MODEL_NAME}</span>
                             </div>
                         </div>
 
@@ -607,9 +614,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                                         key={index}
                                         type="button"
                                         className="chat-suggestion-card"
-                                        onClick={() => {
-                                            send(item.prompt);
-                                        }}
+                                        onClick={() => send(item.prompt)}
                                     >
                                         <div className="chat-suggestion-header">
                                             <div className="chat-suggestion-icon">
@@ -636,12 +641,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                             )}
                         </div>
                         <div className="chat-bubble-container">
-                            {m.role === "bot" && (
-                                <div className="chat-msg-meta">
-                                    <span className="chat-msg-author">Cortex</span>
-                                    <span className="chat-msg-badge">Gemini Flash Lite</span>
-                                </div>
-                            )}
+                            {m.role === "bot" && <BotMeta />}
                             <div className="chat-bubble">
                                 {md(m.content)}
                                 {m.streaming && <span className="chat-cursor" />}
@@ -652,7 +652,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                                     {m.attachments.map((a) => (
                                         <span key={a.id} className="chat-user-attachment-pill">
                                             <span className="pill-icon">
-                                                {a.type === "application/pdf" ? <FileText size={12} /> : <FileCode size={12} />}
+                                                <AttachmentIcon type={a.type} size={12} />
                                             </span>
                                             <span className="pill-name">{a.name}</span>
                                         </span>
@@ -669,10 +669,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                             <Sparkles size={15} className="bot-avatar-sparkle spin" />
                         </div>
                         <div className="chat-bubble-container">
-                            <div className="chat-msg-meta">
-                                <span className="chat-msg-author">Cortex</span>
-                                <span className="chat-msg-badge">Gemini Flash Lite</span>
-                            </div>
+                            <BotMeta />
                             <div className="chat-bubble typing-bubble">
                                 <div className="chat-typing-content">
                                     <Brain className="chat-thinking-icon" size={14} />
@@ -687,7 +684,6 @@ function ChatWidget({ className = "" }: { className?: string }) {
                         </div>
                     </div>
                 )}
-                <div ref={bottomRef} />
             </main>
 
             {attachments.length > 0 && (
@@ -695,11 +691,11 @@ function ChatWidget({ className = "" }: { className?: string }) {
                     {attachments.map((a) => (
                         <div key={a.id} className="chat-attachment-chip">
                             <div className="chat-attachment-icon-wrapper">
-                                {a.type === "application/pdf" ? (
-                                    <FileText size={14} className="pdf-icon" />
-                                ) : (
-                                    <FileCode size={14} className="md-icon" />
-                                )}
+                                <AttachmentIcon
+                                    type={a.type}
+                                    size={14}
+                                    className={a.type === "application/pdf" ? "pdf-icon" : "md-icon"}
+                                />
                             </div>
                             <div className="chat-attachment-info">
                                 <span className="chat-attachment-name" title={a.name}>
@@ -770,7 +766,7 @@ function ChatWidget({ className = "" }: { className?: string }) {
                     </button>
                 </div>
                 <div className="chat-composer-footer-hint">
-                    <span>Gemini Flash Lite</span>
+                    <span>{MODEL_NAME}</span>
                     <span className="dot-sep">•</span>
                     <span>{t.cortex.hintEnter}</span>
                     <span className="dot-sep">•</span>
@@ -787,21 +783,16 @@ interface CortexProps {
 }
 
 export default function Cortex({ onClose, onMaximizeChange }: CortexProps) {
-    const isSmallViewport = typeof window !== "undefined" && window.innerWidth <= 640;
-
     return (
         <GnomeWindow
             title="Cortex"
-            width={isSmallViewport ? Math.min(920, window.innerWidth - 12) : 920}
-            height={isSmallViewport ? Math.min(720, window.innerHeight - 110) : 720}
+            width={920}
+            height={720}
             onClose={onClose}
             onMaximizeChange={onMaximizeChange}
-            showExtraControls={false}
-            allowFullscreen={true}
+            allowMaximize
         >
-            <div style={{ width: "100%", height: "100%" }}>
-                <ChatWidget />
-            </div>
+            <ChatWidget />
         </GnomeWindow>
     );
 }

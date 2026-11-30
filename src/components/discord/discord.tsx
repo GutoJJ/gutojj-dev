@@ -1,5 +1,5 @@
 import { Pencil, ChevronRight, UserRound, Plus, Star, Shield, Sparkle, Gem, Leaf } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import GnomeWindow from '../generic_window/window';
 import { useI18n } from '../../i18n/useI18n';
 import './discord.css'
@@ -8,58 +8,33 @@ import dpfp from '../../assets/dpfp.jpg'
 
 const BADGES = [Star, Shield, Sparkle, Gem, Leaf];
 
-interface ProfileShowcaseCardProps {
-    name?: string;
-    tagline?: string;
-    avatarUrl?: string;
-    collectionIcons?: string[];
-    extraCollectionCount?: number;
-}
+const PHRASE_FADE = 500;
+const PHRASE_INTERVAL = 4500;
 
-
-function ProfileShowcaseCard({
-    name = 'Nome',
-    tagline = 'usuario',
-    avatarUrl,
-    collectionIcons = [],
-    extraCollectionCount = 0,
-}: ProfileShowcaseCardProps) {
+function ProfileShowcaseCard() {
     const { t } = useI18n();
     const phrases = t.discord.phrases;
     const [phraseIndex, setPhraseIndex] = useState(0);
     const [visible, setVisible] = useState(true);
 
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setVisible(false);
-            setTimeout(() => {
-                setPhraseIndex((i) => (i + 1) % phrases.length);
-                setVisible(true);
-            }, 500);
-        }, 4500);
-        return () => clearInterval(interval);
-    }, [phrases.length]);
-
-    const nextPhrase = () => {
+    const nextPhrase = useCallback(() => {
         setVisible(false);
         setTimeout(() => {
             setPhraseIndex((i) => (i + 1) % phrases.length);
             setVisible(true);
-        }, 500);
-    };
+        }, PHRASE_FADE);
+    }, [phrases.length]);
+
+    useEffect(() => {
+        const interval = setInterval(nextPhrase, PHRASE_INTERVAL);
+        return () => clearInterval(interval);
+    }, [nextPhrase]);
 
     return (
         <div className="psc-card">
-            <div
-                className="psc-banner"
-            >
+            <div className="psc-banner">
                 <div className="psc-avatar-wrap">
-                    <div
-                        className="psc-avatar"
-                        style={{ background: avatarUrl ? `url(${avatarUrl}) center/cover no-repeat` : undefined }}
-                    >
-                        {!avatarUrl && <UserRound size={26} strokeWidth={1.6} className="psc-avatar-icon" />}
-                    </div>
+                    <div className="psc-avatar" style={{ background: `url(${dpfp}) center/cover no-repeat` }} />
                     <span className="psc-status-dot" />
                 </div>
 
@@ -72,9 +47,9 @@ function ProfileShowcaseCard({
             </div>
 
             <div className="psc-body">
-                <p className="psc-name">{name}</p>
+                <p className="psc-name">Lord Augustus</p>
                 <div className="psc-badge-row">
-                    <span className="psc-tagline">{tagline}</span>
+                    <span className="psc-tagline">.naydrus</span>
                     {BADGES.map((Icon, i) => (
                         <span key={i} className="psc-badge">
                             <Icon size={12} strokeWidth={2} />
@@ -85,12 +60,7 @@ function ProfileShowcaseCard({
                 <div className="psc-panel">
                     <p className="psc-panel-title">{t.discord.collection}</p>
                     <div className="psc-collection-row">
-                        {collectionIcons.length > 0
-                            ? collectionIcons.map((src, i) => (
-                                <span key={i} className="psc-collection-item" style={{ backgroundImage: `url(${src})` }} />
-                            ))
-                            : Array.from({ length: 3 }).map((_, i) => <span key={i} className="psc-collection-item psc-collection-placeholder" />)}
-                        {extraCollectionCount > 0 && <span className="psc-collection-more">+{extraCollectionCount}</span>}
+                        {Array.from({ length: 3 }, (_, i) => <span key={i} className="psc-collection-item" />)}
                     </div>
                 </div>
 
@@ -98,7 +68,6 @@ function ProfileShowcaseCard({
                     <button type="button" className="psc-list-item">
                         <span className="psc-list-icon"><Pencil size={15} strokeWidth={2} /></span>
                         <span className="psc-list-label">{t.discord.editProfile}</span>
-                        {/* <span className="psc-badge-new">NOVO</span> */}
                     </button>
 
                     <button type="button" className="psc-list-item">
@@ -124,17 +93,8 @@ interface DiscordProps {
 
 function Discord({ onClose }: DiscordProps) {
     return (
-        <GnomeWindow
-            title="Discord"
-            width={340}
-            onClose={onClose}
-            showExtraControls={false}
-        >
-            <ProfileShowcaseCard
-                name="Lord Augustus"
-                tagline=".naydrus"
-                avatarUrl={dpfp}
-            />
+        <GnomeWindow title="Discord" width={340} onClose={onClose}>
+            <ProfileShowcaseCard />
         </GnomeWindow>
     );
 }

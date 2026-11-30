@@ -16,8 +16,8 @@ export interface DirNode {
 
 export type FsNode = FileNode | DirNode;
 
-const USER = 'gutojj';
-export { USER };
+export const USER = 'gutojj';
+export const HOME_PATH = ['home', USER];
 
 const STORAGE_KEY = 'gutojj_terminal_fs_v1';
 
@@ -146,9 +146,9 @@ function loadFileSystem(): DirNode {
     return INITIAL_FS;
 }
 
-export let fileSystem: DirNode = loadFileSystem();
+const fileSystem: DirNode = loadFileSystem();
 
-export function saveFileSystem() {
+function saveFileSystem() {
     if (typeof window === 'undefined') return;
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(fileSystem));
@@ -166,22 +166,16 @@ export function parseAbsolutePath(pathStr: string): string[] {
 }
 
 export function normalizePath(cwd: string, targetPath: string): string[] {
-    let raw = (targetPath ?? '').trim();
+    const raw = targetPath.trim();
     if (!raw || raw === '.') return parseAbsolutePath(cwd);
 
-    let absoluteStr = '';
+    let absoluteStr: string;
     if (raw.startsWith('~')) {
         absoluteStr = `/home/${USER}` + raw.slice(1);
     } else if (raw.startsWith('/')) {
         absoluteStr = raw;
     } else {
-        const cwdAbsoluteStr =
-            cwd === '~'
-                ? `/home/${USER}`
-                : cwd.startsWith('~/')
-                ? `/home/${USER}` + cwd.slice(1)
-                : cwd;
-        absoluteStr = cwdAbsoluteStr + '/' + raw;
+        absoluteStr = [...parseAbsolutePath(cwd), raw].join('/');
     }
 
     const parts = absoluteStr.split('/').filter(Boolean);
@@ -269,35 +263,36 @@ export function localizeFileSystem(lang: Lang): void {
     }
 }
 
+// ── Listing (shared by Nautilus and the editor's file picker) ─────────────
+
+export interface FsEntry {
+    /** Key stored in the tree; use `displayName` for what the user sees. */
+    name: string;
+    node: FsNode;
+}
+
+/** Entries of a folder: folders first, then by the name shown in `lang`. */
+export function listEntries(path: string[], lang: Lang, locale: string): FsEntry[] {
+    const dir = getNodeAtPath(path);
+    if (dir?.type !== 'dir') return [];
+
+    const shownName = (entry: FsEntry) => displayName(path, entry.name, lang);
+    return Object.entries(dir.children)
+        .map(([name, node]) => ({ name, node }))
+        .sort((a, b) => {
+            if (a.node.type !== b.node.type) return a.node.type === 'dir' ? -1 : 1;
+            return shownName(a).localeCompare(shownName(b), locale);
+        });
+}
+
+export function getBreadcrumbs(path: string[], lang: Lang, homeLabel: string) {
+    return path.map((segment, i) => ({
+        label: segment === USER && i === 1 ? homeLabel : displayName(path.slice(0, i), segment, lang),
+        path: path.slice(0, i + 1),
+    }));
+}
+
 // ── Mutation helpers (also save to localStorage) ──────────────────────────
-
-export function mkdirFs(pathStr: string, cwd: string): string | null {
-    const targetParts = normalizePath(cwd, pathStr);
-    const parentParts = targetParts.slice(0, -1);
-    const dirName = targetParts[targetParts.length - 1];
-    const parentNode = getNodeAtPath(parentParts);
-    if (!parentNode || parentNode.type !== 'dir') return `mkdir: pai não encontrado`;
-    if (parentNode.children[dirName]) return `mkdir: já existe`;
-    parentNode.children[dirName] = { type: 'dir', children: {} };
-    saveFileSystem();
-    return null;
-}
-
-export function touchFs(pathStr: string, cwd: string, content = ''): string | null {
-    const targetParts = normalizePath(cwd, pathStr);
-    const parentParts = targetParts.slice(0, -1);
-    const fileName = targetParts[targetParts.length - 1];
-    const parentNode = getNodeAtPath(parentParts);
-    if (!parentNode || parentNode.type !== 'dir') return `touch: diretório pai não encontrado`;
-    if (!parentNode.children[fileName]) {
-        parentNode.children[fileName] = { type: 'file', content };
-    } else {
-        const node = parentNode.children[fileName];
-        if (node.type === 'file') node.content = content;
-    }
-    saveFileSystem();
-    return null;
-}
 
 export function writeFileFs(pathParts: string[], content: string): void {
     const parentParts = pathParts.slice(0, -1);
@@ -305,20 +300,7 @@ export function writeFileFs(pathParts: string[], content: string): void {
     const parentNode = getNodeAtPath(parentParts);
     if (!parentNode || parentNode.type !== 'dir') return;
     parentNode.children[fileName] = { type: 'file', content };
-    saveFileSystem();
-}
-
-export function rmFs(pathStr: string, cwd: string, recursive = false): string | null {
-    const targetParts = normalizePath(cwd, pathStr);
-    const parentParts = targetParts.slice(0, -1);
-    const name = targetParts[targetParts.length - 1];
-    const parentNode = getNodeAtPath(parentParts);
-    const node = getNodeAtPath(targetParts);
-    if (!node || !parentNode || parentNode.type !== 'dir') return `rm: não encontrado`;
-    if (node.type === 'dir' && !recursive) return `rm: é um diretório (use -r)`;
-    delete parentNode.children[name];
-    saveFileSystem();
-    return null;
+    commitFsChange();
 }
 
 // Listeners so Nautilus can react when the terminal mutates the FS
@@ -332,4 +314,10 @@ export function subscribeFsChanges(fn: FsListener): () => void {
 
 export function notifyFsChange() {
     for (const fn of listeners) fn();
+}
+
+/** Call after changing the tree: saves it and updates the open windows. */
+export function commitFsChange() {
+    saveFileSystem();
+    notifyFsChange();
 }

@@ -21,8 +21,6 @@ export const pt = {
         language: 'Idioma',
         english: 'Inglês (EUA)',
         portuguese: 'Português (Brasil)',
-        showKeyboardLayout: 'Exibir leiaute de teclado',
-        keyboardSettings: 'Configurações de teclado',
     },
 
     lock: {
@@ -179,8 +177,6 @@ export const pt = {
         search: 'Pesquisar',
         toggleView: 'Alternar visualização',
         sidebar: 'Painel lateral',
-        fullscreen: 'Tela cheia',
-        close: 'Fechar',
         noResults: 'Nenhum resultado.',
         emptyFolder: 'Esta pasta está vazia.',
         items: (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`,
@@ -204,8 +200,6 @@ export const pt = {
         untitledFile: 'Novo documento.txt',
         info: 'Informações',
         menu: 'Menu',
-        fullscreen: 'Tela cheia',
-        close: 'Fechar',
         unsaved: 'Alterações não salvas',
         save: 'Salvar',
         saveAs: 'Salvar como…',
@@ -292,49 +286,10 @@ export const pt = {
         switchAccount: 'Mudar de conta',
     },
 
-    postman: {
-        openInVSCode: 'Abrir no VS Code',
-        sending: 'Enviando...',
-        waiting: 'aguardando resposta...',
-        collections: {
-            recomendador: 'Recomendador de Destinos',
-            integracoes: 'Hub de Integrações',
-        },
-        requests: {
-            r1: {
-                name: 'Gerar recomendação',
-                url: 'https://api.gutojj.dev/v1/recomendacao',
-                body: '{\n  "orcamento": "medio",\n  "clima": "quente"\n}',
-                response: '{\n  "destino": "Florianópolis",\n  "score": 0.94\n}',
-            },
-            r2: {
-                name: 'Histórico de buscas',
-                url: 'https://api.gutojj.dev/v1/recomendacao/historico',
-                body: '',
-                response: '{\n  "total": 12,\n  "itens": []\n}',
-            },
-            r3: {
-                name: 'Receber webhook',
-                url: 'https://api.gutojj.dev/v1/webhooks/entrada',
-                body: '{\n  "evento": "novo_lead",\n  "origem": "crm"\n}',
-                response: '{\n  "recebido": true\n}',
-            },
-            r4: {
-                name: 'Reprocessar falha',
-                url: 'https://api.gutojj.dev/v1/webhooks/{id}/reprocessar',
-                body: '',
-                response: '{\n  "status": "reprocessado"\n}',
-            },
-        },
-    },
-
     resume: {
         tabTitle: 'Augusto Jung — Currículo',
         address: 'gutojj.dev/curriculo',
         cvFileName: 'CV_Augusto_Jung.pdf',
-        fullscreen: 'Tela Cheia',
-        restore: 'Restaurar',
-        close: 'Fechar',
         role: 'Desenvolvedor Back-end | Node.js, TypeScript & Cloud AWS',
         summary:
             'Desenvolvedor Back-end especializado no ecossistema Node.js, TypeScript e AWS. Ampla experiência no desenvolvimento de APIs RESTful de alta performance, arquitetura de microsserviços, integrações entre sistemas corporativos e soluções impulsionadas por IA. Foco constante em código limpo, escalabilidade e automação.',
