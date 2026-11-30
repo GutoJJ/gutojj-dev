@@ -95,13 +95,13 @@
     line-height: 1.55;
     color: #ebdbb2;
     cursor: text;
-    p, span, input, .nfterm-help-line, .nfterm-line, .nfterm-help-line {
-    white-space: pre-wrap;
-}
-
-.nfterm-line--error {
+    p, span, input, .nfterm-line, .nfterm-line--error, .nfterm-help-line {
         font-family: "JetBrains Mono", monospace;
     }
+}
+
+.nfterm-help-line {
+    white-space: pre-wrap;
 }
 
 .nfterm-line {
