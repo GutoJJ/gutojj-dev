@@ -1,7 +1,8 @@
 import { Square, X, Mail, Download, ExternalLink, Briefcase, Code2, GraduationCap, Award, Sparkles, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { NeatCanvas } from '../gradient/neatGradient';
+import type { MareInput } from '@plovatto/mare-animations';
+import { MareCanvas } from '../gradient/mareGradient';
 import { useWindowFrame } from '../generic_window/useWindowFrame';
 import './brave.css';
 import cvPdf from '../../assets/cv_augusto_jung.pdf';
@@ -84,14 +85,11 @@ const CERTIFICATIONS = [
     },
 ];
 
-const HERO_COLORS = [
-    { color: '#1A1C30', enabled: true },
-    { color: '#2A3A45', enabled: true },
-    { color: '#46675B', enabled: true },
-    { color: '#002027', enabled: true },
-    { color: '#242438', enabled: true },
-    { color: '#1e9a54', enabled: false },
-];
+const HERO_GRADIENT: MareInput = {
+    preset: 'lagoon',
+    style: 'dunes',
+    colors: ['#1A1C30', '#2A3A45', '#46675B', '#002027', '#242438'],
+};
 
 interface BraveResumeBrowserProps {
     onClose?: () => void;
@@ -211,10 +209,9 @@ function BraveResumeBrowser({ onClose, onMaximizeChange, onOpenCortex }: BraveRe
             <div className="brave-viewport">
                 <div className="portfolio-modern">
 
-                    {/* Hero Section com Neat Gradient */}
                     <section className="hero-modern">
                         <div className="hero-gradient-wrapper">
-                            <NeatCanvas className="hero-gradient-canvas" colors={HERO_COLORS} />
+                            <MareCanvas className="hero-gradient-canvas" options={HERO_GRADIENT} />
                         </div>
 
                         <div className="hero-content-modern">
